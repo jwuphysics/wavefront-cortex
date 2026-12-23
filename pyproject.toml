@@ -7,6 +7,8 @@ name = "wavefront-cortex"
 version = "0.1.0"
 description = "Measure JWST's wavefront with a network whose weights come from the optics"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 # camino, which supplies the pupil map and filter curve, supports only Python 3.13.
 requires-python = ">=3.13,<3.14"
 dependencies = [

@@ -27,6 +27,12 @@ def test_masked_pixels_do_not_affect_the_fit(network, simulated_pair):
     np.testing.assert_allclose(actual.opd_nm, expected.opd_nm)
 
 
+def test_zero_margin_keeps_the_whole_mirror(network):
+    whole = segment_interiors(network.pupil, margin=0)
+    trimmed = segment_interiors(network.pupil, margin=2)
+    assert 0 < trimmed.sum() < whole.sum() <= network.pupil.mask.sum()
+
+
 def test_remove_alignment_removes_tilt_and_focus(network, wavefront):
     pupil = network.pupil
     region = segment_interiors(pupil)

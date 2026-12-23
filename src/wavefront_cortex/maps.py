@@ -25,6 +25,10 @@ def segment_interiors(pupil: Pupil, margin: int = 2) -> np.ndarray:
     ndarray of bool
     """
     illuminated = pupil.amplitude > 0.999 * pupil.amplitude.max()
+    if margin == 0:
+        # SciPy reads zero iterations as "repeat until nothing changes", which erodes the
+        # whole mirror.
+        return illuminated
     return binary_erosion(illuminated, iterations=margin)
 
 

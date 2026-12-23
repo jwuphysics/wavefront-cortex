@@ -223,8 +223,8 @@ with the instrument terms, and 1.4 with the amplitude map as well. Simulated ima
 give about 0.95, because the wavefront fit absorbs some of the noise.
 
 To check for overfitting, we repeated each retrieval with 10\% of the pixels masked in $4\times4$
-blocks. In the masked pixels, the calibration lowers $\chisq$ from 21 to 2.4. This is still above the
-noise limit, so the model is not yet complete.
+blocks. In the masked pixels, the calibration lowers $\chisq$ from 21 to 2.4. This is
+above the noise limit, so the model is not complete.
 
 Figure~\ref{fig:convergence} shows the convergence for the most recent pair, from Program 12641.
 After one iteration, the residuals are dominated by rings around two localized bumps in the
@@ -252,7 +252,7 @@ $\chisq$ for Program 12641 from 9.6 to 6.6.
 later position, which lets us separate optical effects from detector effects. Without the amplitude
 map, the mean residuals before and after the move have correlation coefficients of 0.84 and 0.94 in
 the two lenses when aligned on the star, but only 0.12 and 0.09 when aligned on the detector. The
-residuals that the amplitude map corrects are therefore mostly optical.
+amplitude map therefore corrects mostly optical residuals.
 
 \paragraph{Simulations.} We simulated image pairs with \textsc{camino}'s optics on a pupil grid four
 times finer than ours. For wavefront errors of 63 and 58\,nm RMS, the retrieval recovers the input to
@@ -266,43 +266,49 @@ it recovers the input to 3.3\,nm.
 
 We ran \textsc{camino} \citep{Ray2026} with its default settings on the same pixels and uncertainties
 (Table~\ref{tab:dates}). Its mean $\chisq$ for the held-out pairs is 12.3, consistent with the 12--13
-reported by \citet{Ray2026}, while ours is 1.4. In masked pixels the values are 25 and 2.4. By default
-\textsc{camino} uses one wavelength. Using five, as in \citet{Ray2026}, lowers its $\chisq$ for
-Program 12641 only from 12.6 to 11.9.
+reported by \citet{Ray2026}, while ours is 1.4. In masked pixels the values are 25 and 2.4. Using five
+wavelengths, as in \citet{Ray2026}, instead of one lowers its $\chisq$ for Program 12641 only from 12.6
+to 11.9.
 
-Most of the difference is due to the calibration. With \textsc{camino}'s stronger regularization and
-single wavelength, our network gives $\chisq = 11.3$ for Program 12641 without the calibration and 2.2
-with it. For the simulated images, which have no instrumental effects to calibrate, the two codes are
-similar. \textsc{camino} recovers the input wavefront to 3.5--3.6\,nm, and our network to 3.0\,nm.
+We conclude that uncalibrated instrumental effects, rather than the phase retrieval itself, dominate
+the \textsc{camino} residuals. With \textsc{camino}'s regularization and single wavelength, our network
+gives $\chisq = 11.3$ for Program 12641 without the calibration and 2.2 with it. For simulated images,
+which have no instrumental effects, the two codes recover the wavefront almost equally well, to
+3.5--3.6\,nm for \textsc{camino} and 3.0\,nm for our network.
 
-\citet{Ray2026} suggest that pupil amplitude variations and nonlinear detector effects contribute to
-their residuals. Our results support the first, since the amplitude map lowers $\chisq$ from 3.8 to
-1.4. Charge spreading, the only nonlinear effect in our model, changes $\chisq$ by less than 0.1 by
-itself.
+\citet{Ray2026} suggest pupil amplitude variations and nonlinear detector effects as possible causes. We
+confirm the first, since including the pupil amplitude lowers $\chisq$ from 3.8 to 1.4. The instrument
+terms matter even more, lowering $\chisq$ from 9.6 to 3.8, with the largest contribution from detector
+rotation. Charge spreading alone, our only nonlinear detector
+term, changes $\chisq$ by less than 0.1.
 
-Despite the difference in $\chisq$, the wavefront maps from the two codes differ by only 8\,nm RMS,
-compared with a total wavefront error of about 70\,nm. \textsc{camino} also has a wider scope. It needs
-no calibration pair and has been run on the full archive since commissioning. Detector rotation could
-be added to it from the published geometry. When we rotate its pupil by $0.19^\circ$, its $\chisq$ for
-Program 12641 drops from 12.6 to 9.6.
+The calibration matters less for the wavefront itself. The maps from the two codes differ by 8\,nm RMS,
+compared with a total wavefront error of about 70\,nm, so we expect only small changes to the
+wavefront history of \citet{Ray2026}. The calibration should matter more for their longer-term
+goal of predicting point spread functions. The same corrections can be added to
+\textsc{camino}. Rotating its pupil by $0.19^\circ$, close to the published detector rotation, already
+lowers its $\chisq$ for Program 12641 from 12.6 to 9.6.
 
 \subsection{Limitations}
 
 Tilt is degenerate with pointing, and focus with the defocus of the lenses, so we remove both before
-comparing wavefront maps. The calibration changes the retrieved maps by 11\,nm RMS on average, and we
-have no independent measurement to confirm this change. The amplitude map improves the fit to every
+comparing wavefront maps. The calibration changes the retrieved maps by 11\,nm RMS on average, with no independent
+measurement to confirm this change. The amplitude map improves the fit to every
 held-out pair, but it may also absorb model errors unrelated to pupil illumination. We have tested the
 calibration only at the field point used since December 2024.
 
-\section*{Data and code availability}
+\section*{Data, code, and acknowledgments}
 
 The code, calibration, and scripts to reproduce these results are at
-\url{https://github.com/jwuphysics/wavefront-cortex}. This work is based on observations made with the
-NASA/ESA/CSA James Webb Space Telescope. The data were obtained from the Mikulski Archive for Space
-Telescopes at the Space Telescope Science Institute, which is operated by the Association of
-Universities for Research in Astronomy, Inc., under NASA contract NAS 5-03127 for JWST. The programs
-are listed in Table~\ref{tab:dates}. We used NumPy \citep{Harris2020}, SciPy \citep{Virtanen2020}, and
-Astropy \citep{Astropy2022}.
+\url{https://github.com/jwuphysics/wavefront-cortex}. The programs are listed in
+Table~\ref{tab:dates}.
+
+This work is based on observations made with the NASA/ESA/CSA James Webb Space Telescope. The data were
+obtained from the Mikulski Archive for Space Telescopes at the Space Telescope Science Institute, which
+is operated by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS
+5-03127 for JWST. We used NumPy \citep{Harris2020}, SciPy \citep{Virtanen2020}, and Astropy
+\citep{Astropy2022}. Claude Opus 5.6 (Anthropic) was used in December 2026 to write the code, run the
+analysis, and draft this note.
 
 \bibliographystyle{plainnat}
 \bibliography{references}

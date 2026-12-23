@@ -1,0 +1,310 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=0.75in,columnsep=0.28in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[compact]{titlesec}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[round]{natbib}
+\usepackage[colorlinks,allcolors=blue!45!black]{hyperref}
+\usepackage{xcolor}
+\hypersetup{pdfauthor={John Wu},
+  pdftitle={JWST wavefront sensing with network weights computed from the optics}}
+
+\graphicspath{{figures/}}
+\setlist{nosep,leftmargin=*}
+\setlength{\textfloatsep}{12pt plus 2pt minus 3pt}
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 3pt}
+\setlength{\abovecaptionskip}{5pt}
+% The default limit of 0.7 pushes Table 2 two pages away from its discussion.
+\renewcommand{\topfraction}{0.9}
+\setlength{\bibsep}{1.5pt}
+\renewcommand{\bibfont}{\small}
+% plainnat prints each DOI in full. A short link saves about ten lines.
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi}}
+
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\Her}{\mathsf{H}}
+\newcommand{\chisq}{\chi^2}
+
+\title{\vspace{-1.2em}JWST wavefront sensing with network weights computed from the optics}
+\author{John Wu} \date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+JWST monitors the alignment of its primary mirror with pairs of defocused NIRCam images. We write
+the forward model for these images as a small neural network whose weights are computed from the
+optics, with no training. Detector rotation, pixel shape, blur, differences between the two weak
+lenses, and pupil amplitude are calibrated on a single image pair and then held fixed. On eight
+held-out image pairs spanning 21 months, the calibration lowers the mean $\chisq$ per pixel from 9.6
+to 1.4. The calibrated rotation and pixel aspect ratio agree with the published detector geometry,
+which was not used in the fit. Although the absolute accuracy has not been tested independently,
+wavefront maps from observations four days apart agree to 3.4\,nm RMS.
+\end{abstract}
+
+\section{Introduction}
+
+The primary mirror of the James Webb Space Telescope (JWST) has 18 segments, whose alignment is
+checked every few days \citep{Acton2022,McElwain2023}. Each check uses images of a bright star
+taken with the Near Infrared Camera \citep[NIRCam;][]{Rieke2023} through two weak lenses, which add
+opposite amounts of defocus. The wavefront error is then recovered from the two images by phase
+retrieval \citep{Gonsalves1982,Dean2006}.
+
+An optical model of these images is a sequence of matrix products and pointwise nonlinearities,
+which is also the structure of a neural network. The $\partial$Lux library uses this correspondence
+to fit optical models with automatic differentiation \citep{Desdoigts2023}. \citet{Ray2026} built
+\textsc{camino} on $\partial$Lux to model the NIRCam weak-lens images, and reached a reduced $\chisq$
+of 12--13, compared with 60--65 for the operational solution. Separately, \citet{Takehi2026} showed
+that a language model can write the weights of small networks directly, without training.
+
+Here we apply that idea to phase retrieval. Most of the weights are computed from the optics, the
+rest are calibrated on one image pair, and we test the network on held-out data.
+
+\section{Methods}
+
+\subsection{Forward model}
+\label{sec:optics}
+
+Figure~\ref{fig:loop} shows the light path and the corresponding network layers. The unknown is the
+wavefront error $\varphi$, sampled at 39,462 points across the pupil. The first layer computes the
+pupil field,
+\begin{equation}
+  U = A\, e^{-2\pi i \varphi/\lambda},
+\end{equation}
+where $A$ is the pupil amplitude and $\lambda$ is the wavelength. A weak lens is equivalent to a
+focal-plane shift of $z = \pm 43$\,mm, which multiplies the field at pupil radius $\rho$ by
+\begin{equation}
+  \ell = \exp\!\left[-\frac{i\pi z \rho^2}{\lambda f (f+z)}\right],
+\end{equation}
+where $f = 119.8$\,m is the focal length. A matrix Fourier transform then propagates the field to
+the detector,
+\begin{equation}
+  \label{eq:propagation}
+  F = K_y\,(U\ell)\,K_x^{\T}, \quad
+  (K_x)_{jk} \propto \exp\!\left[-\frac{2\pi i\, x_j u_k}{\lambda (f+z)}\right],
+\end{equation}
+where $x_j$ and $u_k$ are detector and pupil coordinates. The detector layer $D$ sums $|F|^2$ over
+three wavelengths in the F212N bandpass and applies the detector rotation, pixel shape, and blur.
+The resulting $128\times128$-pixel images are scaled to the stellar flux and added to a uniform
+background.
+
+We derived the linearization and adjoint of each layer by hand \citep[see also][]{Jurling2014}, so
+the backward pass reuses the same matrices. The pupil mask and filter curve are from
+\textsc{camino}.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{loop.pdf}
+  \caption{Phase retrieval with the optics written as a network. Top: light path through the
+  telescope. Middle: forward model, with one layer for each optical element. Bottom, from right to
+  left: backward pass and wavefront update. Colors mark quantities that are computed from the optics
+  (navy), calibrated (orange), or retrieved for each image pair
+  (green). Circled numbers correspond to
+  the steps in Section~\ref{sec:program}. The detector rotation is exaggerated. Images are from
+  iteration~2 of the retrieval in Figure~\ref{fig:convergence}.}
+  \label{fig:loop}
+\end{figure*}
+
+\subsection{Phase retrieval}
+\label{sec:program}
+
+The retrieval has a fixed sequence of steps, numbered as in Figure~\ref{fig:loop}:
+\begin{enumerate}
+  \item Start from a flat wavefront, and fit the pointing and defocus of each image in six
+    iterations.
+  \item Run the forward model to predict both images.
+  \item Compute the residual $r$, normalized by the uncertainty in each pixel.
+  \item Propagate $r$ backward through the network.
+  \item Solve for the wavefront update $\Delta\varphi$.
+  \item Add $\Delta\varphi$ to $\varphi$, and repeat from step 2 for 12 iterations.
+\end{enumerate}
+The update in step~5 is a Gauss--Newton step for the objective
+\begin{equation}
+  \tfrac{1}{2}\sum r^2 + \mu \sum_{\langle i,j\rangle} (\varphi_i - \varphi_j)^2 ,
+\end{equation}
+where the second sum runs over neighboring points within the same segment, so the wavefront is free
+to jump between segments. We eliminate the flux, background, pointing, and defocus analytically and
+solve for $\Delta\varphi$ with 40 conjugate-gradient iterations. Because the number of iterations is
+fixed, the whole retrieval is a feed-forward network. It takes about 25\,s on one CPU core.
+
+\begin{table}[t]
+  \centering
+  \caption{Network parameters.}
+  \label{tab:numbers}
+  \small
+  \begin{tabular}{@{}llr@{}}
+    \toprule
+    & Quantity & Number \\
+    \midrule
+    Computed & Propagation matrices & 983,040 \\
+    Calibrated & Pupil amplitude & 39,462 \\
+    & Instrument terms & 27 \\
+    Retrieved & Wavefront & 39,462 \\
+    & Pointing, defocus, flux, background & 10 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Data and calibration}
+\label{sec:calibration}
+
+We use ten weak-lens image pairs from routine wavefront monitoring (Table~\ref{tab:dates}), all
+taken with detector NRCA1 and the F212N filter and processed with the standard JWST pipeline.
+
+One pair, from Program 7464, is used for calibration. We fit 27 instrument terms jointly with its
+wavefront: the rotation and scale of each detector axis, two blur widths, a charge-spreading
+coefficient, and 20 polynomial coefficients for the wavefront difference between the lenses. We then
+add a smoothed map of the pupil amplitude (Figure~\ref{fig:program}).
+
+\begin{table}[t]
+  \centering
+  \caption{Mean $\chisq$ per pixel in fitted and masked pixels for \textsc{camino}~(C) and for our
+  network with the computed optics only~(O), with the instrument terms~(T), and with the amplitude
+  map as well~(A). Programs 7464 and 7126 were used for calibration and are not in the mean.}
+  \label{tab:dates}
+  \small
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}rlrrrrrrrr@{}}
+    \toprule
+    & & \multicolumn{4}{c}{Fitted pixels} & \multicolumn{4}{c}{Masked pixels} \\
+    \cmidrule(lr){3-6}\cmidrule(l){7-10}
+    \multicolumn{2}{@{}l}{Program, date} & C & O & T & A & C & O & T & A \\
+    \midrule
+    6690 & Jan 2025 & 12.2 & 9.87 & 3.83 & 1.55 & 24.8 & 22.1 & 8.7 & 2.7 \\
+    6694 & Mar 2025 & 12.0 & 9.28 & 3.70 & 1.47 & 24.3 & 20.7 & 8.5 & 2.5 \\
+    6693 & Jun 2025 & 11.8 & 9.60 & 3.78 & 1.45 & 23.8 & 21.5 & 8.9 & 2.5 \\
+    7344 & Sep 2025 & 12.7 & 9.59 & 3.79 & 1.39 & 25.1 & 20.1 & 8.8 & 2.3 \\
+    4430 & Dec 2025 & 12.8 & 9.96 & 3.87 & 1.36 & 26.3 & 22.2 & 9.5 & 2.4 \\
+    7052 & Mar 2026 & 12.3 & 9.61 & 3.78 & 1.34 & 25.1 & 21.0 & 9.0 & 2.3 \\
+    7127 & Jun 2026 & 12.3 & 9.56 & 3.78 & 1.39 & 25.4 & 20.9 & 8.9 & 2.3 \\
+    12641 & Sep 2026 & 12.6 & 9.55 & 3.89 & 1.46 & 25.8 & 20.6 & 9.1 & 2.3 \\
+    \midrule
+    \multicolumn{2}{@{}l}{Mean} & 12.3 & 9.63 & 3.80 & 1.43 & 25.1 & 21.1 & 8.9 & 2.4 \\
+    \midrule
+    7464 & Dec 2025 & 13.3 & 10.35 & 3.98 & 1.23 & 27.3 & 22.9 & 9.6 & 2.0 \\
+    7126 & Dec 2025 & 11.4 & 8.94 & 3.60 & 1.31 & 23.2 & 19.7 & 8.5 & 2.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+We chose the terms and the regularization strength $\mu$ using masked pixels in the calibration pair
+and a repeat observation four days later (Program 7126). Weak regularization overfits the data. With
+$\mu = 10^{-4}$\,nm$^{-2}$ the residuals are smaller, but the wavefront maps from the two
+observations differ by 14\,nm RMS. We adopt $\mu = 2\times10^{-3}$\,nm$^{-2}$, for which they differ
+by 3.4\,nm. The other eight pairs were held out of all of these choices.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{program.pdf}
+  \caption{Components of the network. (a)~Real part of a propagation matrix
+  (Equation~\ref{eq:propagation}). (b)~Calibrated pupil amplitude, relative to a uniform pupil.
+  (c)~Calibrated wavefront difference between the two weak lenses. (d)~Detector distortion, magnified
+  60 times, from our calibration (thin arrows) and from the published geometry (broad arrows), which
+  was not used in the fit.}
+  \label{fig:program}
+\end{figure*}
+
+\section{Results}
+
+\subsection{Performance on held-out data}
+
+Table~\ref{tab:dates} lists the mean $\chisq$ per pixel for three versions of the network, all with
+the same regularization. For the held-out pairs, the mean is 9.6 with the computed optics alone, 3.8
+with the instrument terms, and 1.4 with the amplitude map as well. Simulated images with ideal noise
+give about 0.95, because the wavefront fit absorbs some of the noise.
+
+To check for overfitting, we repeated each retrieval with 10\% of the pixels masked in $4\times4$
+blocks. In the masked pixels, the calibration lowers $\chisq$ from 21 to 2.4. This is still above the
+noise limit, so the model is not yet complete.
+
+Figure~\ref{fig:convergence} shows the convergence for the most recent pair, from Program 12641.
+After one iteration, the residuals are dominated by rings around two localized bumps in the
+wavefront. The rings fade as the bumps are fitted, and $\chisq$ levels off after about six iterations.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{convergence.pdf}
+  \caption{Convergence for Program 12641. Top: normalized residuals in the $+8$-wave image. Bottom:
+  retrieved wavefront, with overall tilt removed. Iteration~0 is the flat wavefront after pointing and
+  defocus are fitted. $\chisq$ is averaged over both images.}
+  \label{fig:convergence}
+\end{figure*}
+
+\subsection{Validation of the calibration}
+
+\paragraph{Detector geometry.} The calibrated rotation is $0.21^\circ$ for the detector rows and
+$0.14^\circ$ for the columns, compared with published values of $0.23^\circ$ and
+$0.17^\circ$.\footnote{Science Instrument Aperture File, aperture \texttt{NRCA1\_FP6}, version
+PRDOPSSOC-075. We matched one overall sign, since the axis conventions differ.} The pixel aspect ratio
+is 1.0044, compared with 1.0049. Rotation is the most important single correction. By itself, it lowers
+$\chisq$ for Program 12641 from 9.6 to 6.6.
+
+\paragraph{Pupil amplitude.} In the first half of 2025 the star was centered five pixels from its
+later position, which lets us separate optical effects from detector effects. Without the amplitude
+map, the mean residuals before and after the move have correlation coefficients of 0.84 and 0.94 in
+the two lenses when aligned on the star, but only 0.12 and 0.09 when aligned on the detector. The
+residuals that the amplitude map corrects are therefore mostly optical.
+
+\paragraph{Simulations.} We simulated image pairs with \textsc{camino}'s optics on a pupil grid four
+times finer than ours. For wavefront errors of 63 and 58\,nm RMS, the retrieval recovers the input to
+3.0\,nm RMS, excluding tilt and focus. When a misaligned segment raises the wavefront error to
+199\,nm, the retrieval fails from a flat start. Starting from a coarse grid search over segment tilts,
+it recovers the input to 3.3\,nm.
+
+\section{Discussion}
+
+\subsection{Comparison with Ray et al.}
+
+We ran \textsc{camino} \citep{Ray2026} with its default settings on the same pixels and uncertainties
+(Table~\ref{tab:dates}). Its mean $\chisq$ for the held-out pairs is 12.3, consistent with the 12--13
+reported by \citet{Ray2026}, while ours is 1.4. In masked pixels the values are 25 and 2.4. By default
+\textsc{camino} uses one wavelength. Using five, as in \citet{Ray2026}, lowers its $\chisq$ for
+Program 12641 only from 12.6 to 11.9.
+
+Most of the difference is due to the calibration. With \textsc{camino}'s stronger regularization and
+single wavelength, our network gives $\chisq = 11.3$ for Program 12641 without the calibration and 2.2
+with it. For the simulated images, which have no instrumental effects to calibrate, the two codes are
+similar. \textsc{camino} recovers the input wavefront to 3.5--3.6\,nm, and our network to 3.0\,nm.
+
+\citet{Ray2026} suggest that pupil amplitude variations and nonlinear detector effects contribute to
+their residuals. Our results support the first, since the amplitude map lowers $\chisq$ from 3.8 to
+1.4. Charge spreading, the only nonlinear effect in our model, changes $\chisq$ by less than 0.1 by
+itself.
+
+Despite the difference in $\chisq$, the wavefront maps from the two codes differ by only 8\,nm RMS,
+compared with a total wavefront error of about 70\,nm. \textsc{camino} also has a wider scope. It needs
+no calibration pair and has been run on the full archive since commissioning. Detector rotation could
+be added to it from the published geometry. When we rotate its pupil by $0.19^\circ$, its $\chisq$ for
+Program 12641 drops from 12.6 to 9.6.
+
+\subsection{Limitations}
+
+Tilt is degenerate with pointing, and focus with the defocus of the lenses, so we remove both before
+comparing wavefront maps. The calibration changes the retrieved maps by 11\,nm RMS on average, and we
+have no independent measurement to confirm this change. The amplitude map improves the fit to every
+held-out pair, but it may also absorb model errors unrelated to pupil illumination. We have tested the
+calibration only at the field point used since December 2024.
+
+\section*{Data and code availability}
+
+The code, calibration, and scripts to reproduce these results are at
+\url{https://github.com/jwuphysics/wavefront-cortex}. This work is based on observations made with the
+NASA/ESA/CSA James Webb Space Telescope. The data were obtained from the Mikulski Archive for Space
+Telescopes at the Space Telescope Science Institute, which is operated by the Association of
+Universities for Research in Astronomy, Inc., under NASA contract NAS 5-03127 for JWST. The programs
+are listed in Table~\ref{tab:dates}. We used NumPy \citep{Harris2020}, SciPy \citep{Virtanen2020}, and
+Astropy \citep{Astropy2022}.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

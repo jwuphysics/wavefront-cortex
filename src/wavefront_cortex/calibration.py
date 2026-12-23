@@ -1,8 +1,8 @@
-"""Instrument terms that are fitted once and then held fixed.
+"""Calibrated instrument terms, which are held fixed during wavefront retrieval.
 
-These describe how the real camera departs from the ideal optics: a slightly rotated
-detector, pixels that are not square, a small difference between the two weak lenses,
-and an uneven amplitude across the mirror.
+They describe how the camera departs from the ideal optics: detector rotation, non-square
+pixels, blur, a wavefront difference between the two weak lenses, and variations in pupil
+amplitude.
 """
 
 from __future__ import annotations

@@ -1,43 +1,46 @@
 # Details
 
+The method and results are described in a [four-page note](technote/main.pdf).
+
 ## Results
 
-Mean χ² per pixel, averaged over both images. All three networks use the same smoothing, and
-the fitted values were held fixed.
+Mean χ² per pixel for eight held-out image pairs, taken between January 2025 and September 2026.
+For the masked pixels, each fit was repeated with 10% of the pixels masked. The three versions of
+the network use the same regularization.
 
-| Network | Eight dates not used in the fit |
-|---|---|
-| Computed optics only | 9.6 |
-| Plus detector rotation, pixel shape, blur, and lens terms | 3.8 |
-| Plus the mirror amplitude map | 1.4 |
-
-The dates run from January 2025 to September 2026. On simulated images with pure noise, χ²
-settles near 0.9 because the wavefront map absorbs some of the noise.
-
-On the December 17, 2025 pair, [camino](https://github.com/rayshrish/camino)'s default pixel
-fit gives 13.5 (WLP8) and 13.0 (WLM8). This network gives 1.2 for both, but that is the pair its
-calibration was fitted to, so the eight dates above are the fairer guide. Rotating camino's
-pupil map by the angle found here brings camino down to 10.2 and 9.7.
-
-The fitted detector geometry agrees with the instrument's published values (SIAF
-PRDOPSSOC-075, aperture `NRCA1_FP6`), which the fit did not use:
-
-| | Fitted | Published |
+| Model | Fitted pixels | Masked pixels |
 |---|---|---|
-| Tilt of pixel rows | 0.21° | 0.23° |
-| Tilt of pixel columns | 0.14° | 0.17° |
-| Pixel height / width | 1.0044 | 1.0049 |
+| [camino](https://github.com/rayshrish/camino), default settings | 12.3 | 25.1 |
+| Network, computed optics only | 9.6 | 21.1 |
+| With calibrated instrument terms | 3.8 | 8.9 |
+| With calibrated pupil amplitude as well | 1.4 | 2.4 |
 
-## Limits
+Simulated images with ideal noise give about 0.95, because the wavefront fit absorbs some of the
+noise.
 
-- Although maps from two observations four days apart agree to 3.4 nm RMS, no independent
-  measurement tests their absolute accuracy.
-- A pair cannot separate tilt from pointing, or focus from an error in the lenses' defocus.
-  `wavefront_cortex.maps.remove_alignment` subtracts those terms before maps are compared.
-- The shipped calibration is for detector NRCA1, which has been used for wavefront sensing
-  since December 2024. Earlier pairs were taken on NRCA3 and need their own calibration.
-- The amplitude map may include fixed errors other than uneven illumination. It improves the
-  fit on dates it has not seen, but that does not show what causes the pattern.
+Most of the difference from camino is due to the calibration. With camino's regularization and
+single wavelength, the network gives 11.3 for Program 12641 without the calibration and 2.2 with
+it. Rotating camino's pupil by 0.19° lowers its χ² for the same pair from 12.6 to 9.6. The
+wavefront maps from the two codes differ by 8 nm RMS.
+
+The calibrated detector geometry agrees with the published values (SIAF PRDOPSSOC-075, aperture
+`NRCA1_FP6`), which were not used in the fit:
+
+| | Calibrated | Published |
+|---|---|---|
+| Rotation of rows | 0.21° | 0.23° |
+| Rotation of columns | 0.14° | 0.17° |
+| Pixel aspect ratio | 1.0044 | 1.0049 |
+
+## Limitations
+
+- The absolute accuracy has not been tested independently. Wavefront maps from observations four
+  days apart agree to 3.4 nm RMS.
+- Tilt is degenerate with pointing, and focus with the defocus of the lenses.
+  `wavefront_cortex.maps.remove_alignment` removes both before maps are compared.
+- The calibration is for detector NRCA1, which has been used for wavefront sensing since December
+  2024. Earlier images were taken with NRCA3 and need their own calibration.
+- The amplitude map may also absorb model errors unrelated to pupil illumination.
 
 ## Use from Python
 
@@ -72,21 +75,27 @@ Then run these from the top of the repository. The observations are listed in
 |---|---|
 | `fetch_observations.py` | Downloads the ten pairs (about 110 MB) |
 | `fit_calibration.py` | Refits the shipped calibration |
-| `evaluate_dates.py` | Makes the χ² table and the repeatability test (about 10 minutes on two cores) |
-| `plot_convergence.py` | Plots the residual and wavefront after each round |
-| `compare_with_camino.py` | Fits the same pair with camino. Add `--rotate-pupil 0.19` for the rotation test |
+| `evaluate_dates.py` | Makes the χ² table and tests the repeatability (about 25 minutes) |
+| `compare_with_camino.py` | Fits the held-out pairs with camino (about 30 minutes). Add `--rotate-pupil 0.19` for the rotation test, or `--wavelengths 5` for the number of wavelengths in Ray et al. (2026) |
+| `check_terms.py` | Tests each group of terms by itself, camino's settings, and weaker smoothing |
+| `check_residual_origin.py` | Tests whether the systematic residuals come from the optics or the detector |
+| `check_simulations.py` | Retrieves known wavefronts from simulated images. Add `--camino` to fit them with camino too |
+| `plot_convergence.py` | Plots the image residuals and wavefront at each iteration |
 
 ## Code layout
 
 | Module | Contents |
 |---|---|
 | `instrument.py` | Constants, pupil map, and filter curve |
-| `calibration.py` | The terms fitted once, and their FITS format |
+| `calibration.py` | Calibrated instrument terms, and their FITS format |
 | `network.py` | The layers, with their linearized and adjoint forms |
 | `solver.py` | Wavefront retrieval and the calibration fit |
 | `starts.py` | Search for a tilted segment |
 | `data.py` | Archive search, partial downloads, and reading pairs |
 | `maps.py` | Comparison of wavefront maps |
+
+The note's source is in `docs/technote`. Its figures come from `figures/loop.tex` and
+`figures/make_figures.py`.
 
 Run the tests with `pytest`, or `pytest -m "not slow"` for the quick ones.
 

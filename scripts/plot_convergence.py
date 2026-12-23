@@ -1,4 +1,4 @@
-"""Plot how the residual and the wavefront change from round to round."""
+"""Plot the image residuals and the wavefront at each iteration."""
 
 import argparse
 from pathlib import Path
@@ -13,7 +13,7 @@ from wavefront_cortex.maps import remove_alignment, segment_interiors
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 
-ROUNDS = (0, 1, 2, 3, 6)
+ITERATIONS = (0, 1, 2, 3, 6)
 RESIDUAL_LIMIT = 8  # in units of the pixel uncertainty
 WAVEFRONT_LIMIT_NM = 200
 
@@ -25,7 +25,7 @@ DIVERGING = LinearSegmentedColormap.from_list(
 
 
 def main() -> None:
-    """Retrieve one date and save the figure."""
+    """Fit one image pair and save the figure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("data"))
     parser.add_argument("--date", default="2026-09-29", help="a date in observations.ecsv")
@@ -39,13 +39,13 @@ def main() -> None:
     ]
     pair = read_pair(*strips)
     network = WeakLensNetwork(Calibration.nrca1())
-    result = retrieve(pair, network, n_rounds=max(ROUNDS), keep_history=True)
+    result = retrieve(pair, network, n_iterations=max(ITERATIONS), keep_history=True)
 
     figure, axes = plt.subplots(
-        2, len(ROUNDS), figsize=(2.6 * len(ROUNDS), 5.6), layout="constrained"
+        2, len(ITERATIONS), figsize=(2.6 * len(ITERATIONS), 5.6), layout="constrained"
     )
     region = segment_interiors(network.pupil, margin=0)
-    for column, number in zip(axes.T, ROUNDS, strict=True):
+    for column, number in zip(axes.T, ITERATIONS, strict=True):
         state = result.history[number]
         residual = (pair.images[0] - state.models[0]) / pair.errors[0]
         residual = np.where(pair.masked[0], np.nan, residual)
@@ -62,7 +62,7 @@ def main() -> None:
             vmax=WAVEFRONT_LIMIT_NM,
             origin="lower",
         )
-        column[0].set_title(f"Round {number}: $\\chi^2$ = {state.chi2.mean():.3g}")
+        column[0].set_title(f"Iteration {number}: $\\chi^2$ = {state.chi2.mean():.3g}")
         for axis in column:
             axis.set(xticks=[], yticks=[])
             axis.spines[:].set_visible(False)

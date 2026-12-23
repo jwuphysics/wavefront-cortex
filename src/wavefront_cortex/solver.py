@@ -1,6 +1,6 @@
 """Recover the wavefront from a weak-lens pair, and fit the fixed calibration.
 
-Both use the same Gauss-Newton rounds. In each round the network predicts the images,
+Both use the same Gauss-Newton iterations. In each iteration the network predicts the images,
 the residual is carried back to the mirror, and a fixed number of conjugate-gradient
 steps balances the fit against roughness within each mirror segment. Keeping the number
 of steps fixed makes the whole retrieval a feed-forward computation of known depth.
@@ -27,7 +27,7 @@ DEFAULT_SMOOTHING = 2e-3
 """Weight of the roughness penalty, per nm^2.
 
 Much weaker smoothing lowers chi-squared further, but the maps stop repeating: with 1e-4,
-maps from observations four days apart differed by 21 nm RMS rather than 3.4 nm.
+maps from observations four days apart differed by 14 nm RMS rather than 3.4 nm.
 """
 
 DEFAULT_AMPLITUDE_SMOOTHING = 0.02
@@ -35,14 +35,14 @@ DEFAULT_AMPLITUDE_SMOOTHING = 0.02
 # Finite-difference steps for the image shift (pixels) and defocus (micrometers).
 _ALIGNMENT_STEPS = (1e-3, 1e-3, 5e-2)
 
-# Largest change per alignment round. The images start within a few pixels of center, and
+# Largest change per alignment iteration. The images start within a few pixels of center, and
 # a longer first step can land on a neighboring diffraction ring.
 _MAX_SHIFT_PX = 3.0
 _MAX_DEFOCUS_UM = 800.0
 
-# Rounds in which the wavefront is fitted alone before the calibration terms are freed.
+# Iterations in which the wavefront is fitted alone before the calibration terms are freed.
 # Released any earlier, the terms absorb wavefront error that belongs to the mirror.
-_ROUNDS_BEFORE_TERMS = 2
+_ITERATIONS_BEFORE_TERMS = 2
 
 # Speeds up convergence of the joint wavefront and amplitude solve. It rescales the
 # search direction only, so it does not change the solution.
@@ -65,7 +65,7 @@ class RetrievalResult:
     chi2 : ndarray, shape (2,)
         Mean squared residual per valid pixel for each lens, in units of the variance.
     history : list of RetrievalResult
-        State after each round, starting from the aligned flat wavefront. Empty unless
+        State after each iteration, starting from the aligned flat wavefront. Empty unless
         requested.
     """
 
@@ -81,9 +81,9 @@ def retrieve(
     network: WeakLensNetwork,
     *,
     smoothing: float = DEFAULT_SMOOTHING,
-    n_rounds: int = 12,
+    n_iterations: int = 12,
     n_cg_steps: int = 40,
-    n_alignment_rounds: int = 6,
+    n_alignment_iterations: int = 6,
     initial_opd_nm: np.ndarray | None = None,
     keep_history: bool = False,
 ) -> RetrievalResult:
@@ -97,32 +97,32 @@ def retrieve(
         Forward model, including its fixed calibration.
     smoothing : float
         Weight of the roughness penalty within each segment.
-    n_rounds : int
-        Gauss-Newton rounds. Chi-squared levels off after about six.
+    n_iterations : int
+        Gauss-Newton iterations. Chi-squared levels off after about six.
     n_cg_steps : int
-        Conjugate-gradient steps per round.
-    n_alignment_rounds : int
-        Rounds that fit pointing and defocus before the wavefront is freed.
+        Conjugate-gradient steps per iteration.
+    n_alignment_iterations : int
+        Iterations that fit pointing and defocus before the wavefront is freed.
     initial_opd_nm : ndarray, optional
         Starting wavefront. The default is flat. After a large segment tilt, use
         `wavefront_cortex.starts.find_tilted_segment` instead.
     keep_history : bool
-        Record the state after every round.
+        Record the state after every iteration.
 
     Returns
     -------
     RetrievalResult
     """
     fit = PairFit(pair, network, smoothing, n_cg_steps, initial_opd_nm)
-    for index in range(n_alignment_rounds):
+    for index in range(n_alignment_iterations):
         fit.align(fit_defocus=index > 0)
 
     history = [fit.result()] if keep_history else []
-    for index in range(n_rounds):
+    for index in range(n_iterations):
         fit.update()
         if keep_history:
             history.append(fit.result())
-            logger.info("round %d: chi2 = %s", index + 1, history[-1].chi2)
+            logger.info("iteration %d: chi2 = %s", index + 1, history[-1].chi2)
     return replace(fit.result(), history=history)
 
 
@@ -132,10 +132,10 @@ def fit_calibration(
     *,
     smoothing: float = DEFAULT_SMOOTHING,
     amplitude_smoothing: float = DEFAULT_AMPLITUDE_SMOOTHING,
-    n_rounds: int = 12,
-    n_amplitude_rounds: int = 8,
+    n_iterations: int = 12,
+    n_amplitude_iterations: int = 8,
     n_cg_steps: int = 40,
-    n_alignment_rounds: int = 6,
+    n_alignment_iterations: int = 6,
 ) -> Calibration:
     """Fit the fixed instrument terms to one weak-lens pair.
 
@@ -149,31 +149,31 @@ def fit_calibration(
         Observation used for the calibration.
     network : WeakLensNetwork
         Forward model. Its own calibration is the starting point.
-    smoothing, n_cg_steps, n_alignment_rounds
+    smoothing, n_cg_steps, n_alignment_iterations
         As in `retrieve`.
     amplitude_smoothing : float
         Weight of the roughness penalty on the amplitude map, per percent^2.
-    n_rounds, n_amplitude_rounds : int
-        Gauss-Newton rounds without and with the amplitude map.
+    n_iterations, n_amplitude_iterations : int
+        Gauss-Newton iterations without and with the amplitude map.
 
     Returns
     -------
     Calibration
     """
     fit = PairFit(pair, network, smoothing, n_cg_steps)
-    for index in range(n_alignment_rounds):
+    for index in range(n_alignment_iterations):
         fit.align(fit_defocus=index > 0)
-    for index in range(n_rounds):
-        fit.update(free_terms=index >= _ROUNDS_BEFORE_TERMS)
+    for index in range(n_iterations):
+        fit.update(free_terms=index >= _ITERATIONS_BEFORE_TERMS)
     logger.info("without the amplitude map: chi2 = %s", fit.result().chi2)
-    for _ in range(n_amplitude_rounds):
+    for _ in range(n_amplitude_iterations):
         fit.update(amplitude_smoothing=amplitude_smoothing)
     logger.info("with the amplitude map: chi2 = %s", fit.result().chi2)
     return fit.calibration
 
 
 class PairFit:
-    """Mutable state shared by the rounds of one fit."""
+    """Mutable state shared by the iterations of one fit."""
 
     def __init__(self, pair, network, smoothing, n_cg_steps, initial_opd_nm=None):
         self.network = network
@@ -189,7 +189,7 @@ class PairFit:
         self.opd_nm = np.zeros(shape) if initial_opd_nm is None else initial_opd_nm.copy()
         self.alignment = np.zeros((N_LENSES, 3))
 
-    # ---------------------------------------------------------------- rounds
+    # ---------------------------------------------------------------- iterations
 
     def align(self, fit_defocus: bool) -> None:
         """Update pointing and defocus with the wavefront held fixed."""
@@ -198,7 +198,7 @@ class PairFit:
         columns = self._small_parameter_columns(state, flux, free_terms=False)
         step = np.linalg.lstsq(columns, residual, rcond=None)[0]
         # A pointing error looks like defocus until the images overlap, so the first
-        # round fits pointing alone.
+        # iteration fits pointing alone.
         limit = np.array([_MAX_SHIFT_PX, _MAX_SHIFT_PX, _MAX_DEFOCUS_UM * fit_defocus])
         change = step.reshape(N_LENSES, N_PER_LENS)[:, :3]
         self.alignment = self.alignment + np.clip(change, -limit, limit)
@@ -206,7 +206,7 @@ class PairFit:
     def update(
         self, free_terms: bool = False, amplitude_smoothing: float | None = None
     ) -> None:
-        """Run one Gauss-Newton round.
+        """Run one Gauss-Newton iteration.
 
         Parameters
         ----------

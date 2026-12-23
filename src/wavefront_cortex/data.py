@@ -56,15 +56,15 @@ class WeakLensPair:
     date: str = ""
 
     def with_holdout(self, fraction: float, seed: int = 0, block: int = 4) -> WeakLensPair:
-        """Hide a random set of pixel blocks, for testing a fit on unseen data.
+        """Mask random blocks of pixels, to test how well a fit predicts them.
 
-        Blocks are hidden rather than single pixels because neighboring pixels share so
-        much light that a fit can predict an isolated one without understanding it.
+        Neighboring pixels share so much light that a fit could interpolate over a single
+        masked pixel, so whole blocks are masked instead.
 
         Parameters
         ----------
         fraction : float
-            Share of blocks to hide.
+            Fraction of blocks to mask.
         seed : int
             Seed of the random generator.
         block : int
@@ -76,13 +76,13 @@ class WeakLensPair:
         """
         rng = np.random.default_rng(seed)
         n_blocks = self.images.shape[-1] // block
-        hidden = np.stack(
+        blocks = np.stack(
             [
                 np.kron(rng.random((n_blocks, n_blocks)) < fraction, np.ones((block, block)))
                 for _ in LENSES
             ]
         )
-        return WeakLensPair(self.images, self.errors, self.masked | (hidden > 0), self.date)
+        return WeakLensPair(self.images, self.errors, self.masked | (blocks > 0), self.date)
 
 
 def read_pair(wlp8_path: str | Path, wlm8_path: str | Path, size: int = 128) -> WeakLensPair:

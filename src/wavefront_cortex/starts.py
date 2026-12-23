@@ -21,7 +21,7 @@ def find_tilted_segment(
     pair: WeakLensPair,
     network: WeakLensNetwork,
     tilts_nm: tuple[float, ...] = DEFAULT_TILTS_NM,
-    n_alignment_rounds: int = 6,
+    n_alignment_iterations: int = 6,
 ) -> np.ndarray:
     """Find a starting wavefront by tilting each mirror segment in turn.
 
@@ -37,8 +37,8 @@ def find_tilted_segment(
         Forward model.
     tilts_nm : tuple of float
         Tilts to try along each axis, as the height at the segment's outer edge.
-    n_alignment_rounds : int
-        Rounds used to align the images before the search.
+    n_alignment_iterations : int
+        Iterations used to align the images before the search.
 
     Returns
     -------
@@ -54,7 +54,7 @@ def find_tilted_segment(
     tilt_maps = np.asarray(basis).reshape(18, 3, network.n_pupil, network.n_pupil)[:, 1:]
 
     fit = PairFit(pair, network, smoothing=0.0, n_cg_steps=0)
-    for index in range(n_alignment_rounds):
+    for index in range(n_alignment_iterations):
         fit.align(fit_defocus=index > 0)
 
     best_chi2, best_opd, best_label = fit.result().chi2.sum(), fit.opd_nm, "flat"

@@ -1,4 +1,4 @@
-"""Test the frozen calibration on dates that were not used to fit it."""
+"""Evaluate the calibration on held-out image pairs."""
 
 import argparse
 from dataclasses import replace
@@ -14,7 +14,7 @@ OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 
 
 def main() -> None:
-    """Retrieve every date with three networks and tabulate chi-squared."""
+    """Fit every pair with three versions of the network and tabulate chi-squared."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("data"))
     parser.add_argument("--output", type=Path, default=Path("chi2_by_date.ecsv"))
@@ -29,37 +29,51 @@ def main() -> None:
         "with_amplitude": WeakLensNetwork(calibration),
     }
 
-    table = Table(names=("date", "role", *networks), dtype=("U10", "U11", *["f8"] * 3))
-    maps = {}
+    pupil = networks["with_amplitude"].pupil
+
+    columns = [*networks, *(f"{name}_masked" for name in networks)]
+    table = Table(
+        names=("date", "role", *columns), dtype=("U10", "U11", *["f8"] * len(columns))
+    )
+    for name in columns:
+        table[name].info.format = ".2f"
+
+    repeat_maps, map_changes = {}, []
     for row in Table.read(OBSERVATIONS):
         strips = [
             fetch_strip(row[lens], row["detector"], args.directory)
             for lens in ("wlp8", "wlm8")
         ]
         pair = read_pair(*strips)
-        results = {name: retrieve(pair, network) for name, network in networks.items()}
-        table.add_row(
-            (row["date"], row["role"], *[result.chi2.mean() for result in results.values()])
-        )
-        maps[row["role"]] = results["with_amplitude"].opd_nm
-        print(
-            *(
-                f"{value:.2f}" if name in networks else value
-                for name, value in zip(table.colnames, table[-1], strict=True)
-            )
-        )
+        # Chi-squared in the fitted pixels can also drop through overfitting. Masked pixels
+        # test the predictions of the model instead.
+        partial = pair.with_holdout(0.1, seed=1)
+        masked_only = partial.masked & ~pair.masked
 
-    for name in networks:
-        table[name].info.format = ".2f"
+        fitted, predicted, maps = [], [], {}
+        for name, network in networks.items():
+            result = retrieve(pair, network)
+            fitted.append(result.chi2.mean())
+            maps[name] = result.opd_nm
+            models = retrieve(partial, network).models
+            squared = ((pair.images - models) / pair.errors) ** 2
+            predicted.append(np.mean([squared[i][masked_only[i]].mean() for i in range(2)]))
+        table.add_row((row["date"], row["role"], *fitted, *predicted))
+        if row["role"] == "evaluation":
+            map_changes.append(
+                rms_difference(maps["optics_only"], maps["with_amplitude"], pupil)
+            )
+        else:
+            repeat_maps[row["role"]] = maps["with_amplitude"]
+        table[-1:].pprint(max_width=-1)
     table.write(args.output, overwrite=True)
 
-    unseen = table[table["role"] == "evaluation"]
-    print("\nmean chi2 over the evaluation dates")
-    for name in networks:
-        print(f"  {name:15s} {np.mean(unseen[name]):.2f}")
-    repeat = rms_difference(
-        maps["calibration"], maps["repeat"], networks["with_amplitude"].pupil
-    )
+    held_out = table[table["role"] == "evaluation"]
+    print("\nmean chi2 for the held-out pairs")
+    for name in columns:
+        print(f"  {name:21s} {np.mean(held_out[name]):.2f}")
+    print(f"the calibration changes the maps by {np.mean(map_changes):.1f} nm RMS on average")
+    repeat = rms_difference(repeat_maps["calibration"], repeat_maps["repeat"], pupil)
     print(f"maps taken four days apart differ by {repeat:.1f} nm RMS")
 
 

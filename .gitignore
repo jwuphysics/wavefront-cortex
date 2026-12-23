@@ -12,3 +12,12 @@ build/
 dist/
 .pytest_cache/
 .ruff_cache/
+
+# LaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out

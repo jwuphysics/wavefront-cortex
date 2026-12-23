@@ -1,9 +1,9 @@
 # wavefront-cortex
 
-JWST's optics written as a neural network. Given two defocused images of a star, it solves for
-the telescope's wavefront error.
+Phase retrieval for JWST/NIRCam, with the optics written as a neural network. Given a pair of
+defocused images of a star, it retrieves the telescope's wavefront error.
 
-![The light path through JWST, the matching network layers, and one retrieval converging over six rounds](docs/diagram.png)
+![Light path through JWST, the corresponding network layers, and the convergence of one retrieval](docs/diagram.png)
 
 ## Try it
 
@@ -17,8 +17,9 @@ wavefront-cortex retrieve data/jw12641055001_03105_00001_nrca1_strip.fits \
                           data/jw12641055001_03104_00001_nrca1_strip.fits
 ```
 
-See [docs/details.md](docs/details.md) for the Python interface, the limits of the method, and
-how to reproduce the results.
+The method and results are described in a [four-page note](docs/technote/main.pdf). See
+[docs/details.md](docs/details.md) for the Python interface and the scripts that reproduce the
+results.
 
 Built with [camino](https://github.com/rayshrish/camino) (Ray et al. 2026) and public JWST data
 from MAST.

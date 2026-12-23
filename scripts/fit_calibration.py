@@ -10,7 +10,7 @@ from wavefront_cortex import WeakLensNetwork, fetch_strip, fit_calibration, read
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 
-# The hidden blocks were used to choose the smoothing strengths. They stay hidden here so
+# The masked blocks were used to choose the smoothing strengths. They stay masked here so
 # that this script reproduces the calibration that ships with the package.
 HOLDOUT_FRACTION = 0.10
 HOLDOUT_SEED = 0

@@ -1,0 +1,144 @@
+% The optics and the network in one loop (Figure 1).
+% Compile with pdflatex. The panels are written by make_figures.py.
+\documentclass[border=1pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{HTML}{14213A}
+\definecolor{muted}{HTML}{44536E}
+\definecolor{computed}{HTML}{1F3A6E}
+\definecolor{fitted}{HTML}{C8620F}
+\definecolor{solved}{HTML}{0A7468}
+\definecolor{light}{HTML}{7C8AA3}
+\definecolor{band}{HTML}{E9EEF6}
+
+\newcommand{\panel}[2][1.72]{\includegraphics[width=#1cm]{panels/#2.png}}
+\newcommand{\pair}[1]{\panel[1.27]{#1_plus}\hspace{0.09cm}\panel[1.27]{#1_minus}}
+\newcommand{\name}[1]{\textbf{\color{ink}#1}}
+% Every label is a name, then at most two short lines.
+\newcommand{\lab}[2]{{\footnotesize\name{#1}\par}\vspace{1pt}{\scriptsize\color{muted}#2\par}}
+\newcommand{\eqlab}[3]{{\footnotesize\name{#1}\par}\vspace{1.5pt}%
+  {\footnotesize\color{ink}$#2$\par}\vspace{1pt}{\scriptsize\color{muted}#3\par}}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    arrow/.style={-{Stealth[length=1.9mm,width=1.5mm]}, line width=0.7pt},
+    card/.style={draw=#1, line width=0.9pt, rounded corners=1.2mm, fill=white},
+    text block/.style={align=center, text width=2.95cm, anchor=north, inner sep=0pt},
+    marker/.style={circle, fill=ink, text=white, inner sep=0pt, minimum size=3.6mm,
+      font=\sffamily\bfseries\scriptsize},
+    symbol/.style={font=\footnotesize, inner sep=1.5pt},
+  ]
+  % Column centres. Each telescope part sits above the layer that models it.
+  \def\xa{1.55}\def\xb{5.225}\def\xc{8.9}\def\xd{12.575}\def\xe{16.25}
+  \def\half{1.55}
+
+  % ---- Telescope
+  \fill[band, rounded corners=1.5mm] (0,0) rectangle (17.8,-3.02);
+  \node[anchor=north west, font=\sffamily\bfseries\scriptsize, text=muted]
+    at (0.08,-0.06) {Light path through the telescope};
+  \begin{scope}[shift={(\xa,-1.28)}]
+    \fill[ink] (-0.75,0.36) -- (-0.67,0.08) -- (-0.39,0) -- (-0.67,-0.08) -- (-0.75,-0.36)
+      -- (-0.83,-0.08) -- (-1.11,0) -- (-0.83,0.08) -- cycle;
+    \foreach \x/\h in {-0.05/0.52,0.25/0.58,0.55/0.64,0.85/0.70}
+      \draw[light, line width=0.7pt] (\x,-\h) -- (\x,\h);
+  \end{scope}
+  \node at (\xb,-1.28) {\panel[1.6]{mirror}};
+  \node at (\xc,-1.28) {\pair{lens}};
+  \begin{scope}[shift={(\xd,-1.28)}]
+    \draw[light, dashed, line width=0.5pt] (-0.62,-0.62) rectangle (0.62,0.62);
+    \begin{scope}[rotate=7]
+      \fill[white] (-0.62,-0.62) rectangle (0.62,0.62);
+      \draw[ink, line width=0.5pt, step=0.31] (-0.62,-0.62) grid (0.62,0.62);
+    \end{scope}
+  \end{scope}
+  \node at (\xe,-1.28) {\pair{measured}};
+  \foreach \x/\t/\d in {
+      \xa/Star/plane wave,
+      \xb/Primary mirror/18 segments,
+      \xc/Two weak lenses/{$\pm 8$ waves of defocus},
+      \xd/Detector/rotated by $0.2^\circ$,
+      \xe/Measured pair/{F212N filter}}
+    \node[text block] at (\x,-2.2) {\lab{\t}{\d}};
+  \foreach \from/\to in {\xa/\xb,\xb/\xc,\xc/\xd,\xd/\xe}
+    \draw[arrow, light] (\from+\half,-1.28) -- (\to-\half+0.02,-1.28);
+
+  % ---- Network
+  \foreach \x in {\xb,\xc,\xd}
+    \draw[light, line width=0.6pt, dash pattern=on 1.5pt off 2pt] (\x,-3.02) -- (\x,-4.2);
+  \foreach \x in {\xb,\xc,\xd}
+    \node[anchor=west, font=\sffamily\scriptsize, text=muted] at (\x+0.04,-3.42) {modeled by};
+  \node[anchor=north west, font=\sffamily\bfseries\scriptsize, text=computed]
+    at (0.08,-3.62) {Forward model};
+  \foreach \x/\c in {\xa/solved,\xb/fitted,\xc/computed,\xd/fitted,\xe/computed}
+    \draw[card=\c] (\x-\half,-4.2) rectangle (\x+\half,-7.56);
+  \node at (\xa,-5.2) {\panel{wavefront}};
+  \node at (\xb,-5.2) {\panel{amplitude}};
+  \node at (\xc,-5.2) {\includegraphics[width=2.6cm,height=1.72cm]{panels/kernel.png}};
+  \begin{scope}[shift={(\xd-0.62,-5.2)}, rotate=5]
+    \draw[computed, line width=0.5pt, step=0.275] (-0.55,-0.55) grid (0.55,0.55);
+  \end{scope}
+  \draw[fitted, line width=0.8pt, -{Straight Barb[length=1mm]}] (\xd+0.1,-5.2) -- (\xd+0.38,-5.2);
+  \begin{scope}[shift={(\xd+0.9,-5.2)}]
+    \foreach \p in {(0,0.34),(0,-0.34),(0.34,0),(-0.34,0)}
+      \fill[fitted!45] \p +(-0.16,-0.16) rectangle +(0.16,0.16);
+    \fill[fitted] (-0.16,-0.16) rectangle (0.16,0.16);
+  \end{scope}
+  \node at (\xe,-5.2) {\pair{predicted}};
+  \node[text block] at (\xa,-6.24) {\lab{Wavefront estimate $\varphi$}{39,462 pupil samples}};
+  \node[text block] at (\xb,-6.24)
+    {\eqlab{Pupil layer}{U = A\,e^{-2\pi i\varphi/\lambda}}{amplitude $A$, phase from $\varphi$}};
+  \node[text block] at (\xc,-6.24)
+    {\eqlab{Propagation layer}{F = K_y\,(U\ell)\,K_x^{\mathsf T}}{lens phase $\ell$, matrix Fourier transform}};
+  \node[text block] at (\xd,-6.24)
+    {\eqlab{Detector layer}{I = D\bigl[\sum_\lambda |F|^2\bigr]}{intensity, rotation, blur}};
+  \node[text block] at (\xe,-6.24) {\lab{Predicted pair}{scaled to stellar flux,\\plus background}};
+  \foreach \from/\to/\s in {\xa/\xb/\varphi,\xb/\xc/U,\xc/\xd/F,\xd/\xe/I} {
+    \draw[arrow, computed] (\from+\half,-5.2) -- (\to-\half,-5.2);
+    \node[symbol, text=computed, anchor=south] at ($(\from,-5.2)!0.5!(\to,-5.2)$) {$\s$};
+  }
+
+  % ---- Comparison
+  \node[circle, draw=solved, line width=0.9pt, fill=white, minimum size=5mm, inner sep=0pt,
+    font=\bfseries, text=solved] (minus) at (\xe,-3.56) {$-$};
+  \draw[arrow, light] (\xe,-3.02) -- (minus);
+  \draw[arrow, computed] (\xe,-4.2) -- (minus);
+  \node[anchor=south west, font=\sffamily\scriptsize, text=solved, inner sep=1pt]
+    at (\xe+0.28,-3.54) {subtract};
+  \draw[arrow, solved] (minus) -- (18.15,-3.56) -- (18.15,-9.30) -- (\xe+\half,-9.30);
+
+  % ---- Return path
+  \node[anchor=south east, font=\sffamily\bfseries\scriptsize, text=solved]
+    at (17.8,-8.12) {Backward pass};
+  \foreach \x/\c in {\xa/solved,\xd/computed,\xe/solved}
+    \draw[card=\c] (\x-\half,-8.12) rectangle (\x+\half,-10.98);
+  \draw[card=solved] (\xb-\half,-8.12) rectangle (\xc+\half,-10.98);
+  \node at (\xe,-9.00) {\pair{residual}};
+  \node at (\xd,-9.00) {\panel[1.45]{backward}};
+  \node at (\xa,-9.00) {\panel[1.45]{correction}};
+  \node[text block] at (\xe,-9.86) {\lab{Residual $r$}{(data $-$ model) / $\sigma$}};
+  \node[text block] at (\xd,-9.86)
+    {\eqlab{Adjoint propagation}{K_y^{\mathsf H}\,(rF)\,K_x^{*}}{back to the pupil}};
+  \node[text block] at (\xa,-9.86) {\lab{Update $\Delta\varphi$}{22 nm RMS at iteration 2}};
+  \node[align=center, text width=6.3cm] at ($(\xb,-9.56)!0.5!(\xc,-9.56)$) {%
+    {\footnotesize\name{Gauss--Newton step}\par}\vspace{4pt}
+    {\small\color{ink}$(J^{\mathsf T}J + 2\mu L)\,\Delta\varphi = J^{\mathsf T}r - 2\mu L\varphi$\par}
+    \vspace{4pt}{\scriptsize\color{muted}40 conjugate-gradient iterations. $J$ is the network\\
+    Jacobian, and $L$ penalizes roughness within segments.\par}};
+  \draw[arrow, solved] (\xe-\half,-9.30) -- node[symbol, above] {$r$} (\xd+\half,-9.30);
+  \draw[arrow, solved] (\xd-\half,-9.30) -- node[symbol, above, inner sep=1.5pt] {\scalebox{0.72}{$J^{\mathsf T}r$}} (\xc+\half,-9.30);
+  \draw[arrow, solved] (\xb-\half,-9.30) -- node[symbol, above] {$\Delta\varphi$} (\xa+\half,-9.30);
+  \draw[arrow, solved, line width=1.1pt] (\xa,-8.12) -- (\xa,-7.56);
+  \node[anchor=west, font=\sffamily\bfseries\scriptsize, text=solved] at (\xa+0.1,-7.83)
+    {add to $\varphi$, 12 iterations};
+
+  % ---- Step numbers, matching the list in the text
+  \foreach \x/\y/\n in {0/-4.2/1,3.675/-4.2/2,15.65/-3.56/3,11.025/-8.12/4,3.675/-8.12/5,0/-8.12/6}
+    \node[marker] at (\x,\y) {\n};
+\end{tikzpicture}
+\end{document}

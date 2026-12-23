@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wavefront-cortex"
+version = "0.1.0"
+description = "Measure JWST's wavefront with a network whose weights come from the optics"
+readme = "README.md"
+# camino, which supplies the pupil map and filter curve, supports only Python 3.13.
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aiohttp",
+    "astropy>=7",
+    "astroquery",
+    "fsspec",
+    "jwst-camino>=0.0.5",
+    "numpy>=2",
+    "scikit-image",
+    "scipy",
+]
+
+[project.optional-dependencies]
+dev = ["matplotlib", "pytest", "ruff"]
+
+[project.scripts]
+wavefront-cortex = "wavefront_cortex.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+wavefront_cortex = ["data/*.fits"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: takes more than about ten seconds"]
+
+[tool.ruff]
+line-length = 95
+
+[tool.ruff.lint]
+select = ["ARG", "B", "D", "E", "F", "I", "NPY", "UP", "W"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]

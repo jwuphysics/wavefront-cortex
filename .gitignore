@@ -1,0 +1,14 @@
+# Downloaded images and script output
+/data/
+/*.fits
+/*.png
+/*.ecsv
+
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/

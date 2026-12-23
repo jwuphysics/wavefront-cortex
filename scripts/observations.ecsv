@@ -1,0 +1,23 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: date, datatype: string}
+# - {name: wlp8, datatype: string}
+# - {name: wlm8, datatype: string}
+# - {name: detector, datatype: string}
+# - {name: role, datatype: string}
+# meta: !!omap
+# - comments: ['calibration: fits the fixed instrument terms', 'repeat: taken four days later, tests repeatability', 'evaluation: never
+#       used in the fit']
+# schema: astropy-2.0
+date wlp8 wlm8 detector role
+2025-01-01 jw06690128001_03105_00001 jw06690128001_03104_00001 nrca1 evaluation
+2025-03-24 jw06694167001_03105_00001 jw06694167001_03104_00001 nrca1 evaluation
+2025-06-19 jw06693181001_03105_00001 jw06693181001_03104_00001 nrca1 evaluation
+2025-09-14 jw07344131001_03105_00001 jw07344131001_03104_00001 nrca1 evaluation
+2025-12-12 jw04430100001_03105_00001 jw04430100001_03104_00001 nrca1 evaluation
+2025-12-17 jw07464177001_03105_00001 jw07464177001_03104_00001 nrca1 calibration
+2025-12-21 jw07126115001_03105_00001 jw07126115001_03104_00001 nrca1 repeat
+2026-03-22 jw07052148001_03105_00001 jw07052148001_03104_00001 nrca1 evaluation
+2026-06-20 jw07127003001_03105_00001 jw07127003001_03104_00001 nrca1 evaluation
+2026-09-29 jw12641055001_03105_00001 jw12641055001_03104_00001 nrca1 evaluation

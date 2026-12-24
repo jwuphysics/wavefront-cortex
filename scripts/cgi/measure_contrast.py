@@ -37,7 +37,7 @@ PIXELS_PER_LAMBDA_D = 2.276
 # and the dark hole in the broad filter 1F without it. The transmission is from
 # check_in_focus.py. The ratio of photon rates is for an 8900 K star and the filter curves in
 # corgidrp.
-ND225_TRANSMISSION = 5.58e-3
+ND225_TRANSMISSION = 5.52e-3
 RATIO_1F_TO_1B = 3.195
 
 STEP = 0.5

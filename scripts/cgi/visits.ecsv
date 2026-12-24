@@ -1,0 +1,28 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: visit, datatype: string}
+# - {name: date, datatype: string}
+# - {name: n_states, datatype: int64}
+# - {name: flat_state, datatype: int64}
+# - {name: role, datatype: string}
+# meta: !!omap
+# - comments: ['n_states: mirror states in the visit', 'flat_state: the one without pokes', 'calibration: fits the distances and blur',
+#       'evaluation: never used in the calibration']
+# schema: astropy-2.0
+visit date n_states flat_state role
+0110102001002001001 2026-10-01 2 1 evaluation
+0110103004002001001 2026-10-11 2 1 evaluation
+0110104005002001001 2026-10-14 2 1 evaluation
+0110701001002002001 2026-10-21 3 1 evaluation
+0110702002002001001 2026-10-22 2 1 evaluation
+0110701003002001001 2026-10-25 3 1 evaluation
+0110801001001001001 2026-10-29 1 0 evaluation
+0110801002001001001 2026-10-30 1 0 evaluation
+0116001001001001001 2026-11-01 3 1 evaluation
+0116101001001001001 2026-11-06 2 1 evaluation
+0116101002001001001 2026-11-07 2 1 evaluation
+0116101003001001001 2026-12-01 2 1 evaluation
+0116101004001001001 2026-12-07 2 1 calibration
+0111102002001001001 2026-12-07 1 0 evaluation
+0116101005001001001 2026-12-22 2 1 evaluation

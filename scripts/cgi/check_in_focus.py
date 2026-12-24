@@ -26,9 +26,8 @@ from wavefront_cortex.cgi.instrument import (
     ray_matrix,
 )
 from wavefront_cortex.cgi.linear import fit_flux
-from wavefront_cortex.cgi.maps import rms_by_band
+from wavefront_cortex.cgi.maps import remove_pointing, rms_by_band
 from wavefront_cortex.cgi.propagation import lens_weights, pixel_response
-from wavefront_cortex.cgi.solver import remove_pointing
 
 VISITS = Path(__file__).with_name("visits.ecsv")
 N_FRAMES = 4

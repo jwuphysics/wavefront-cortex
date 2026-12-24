@@ -41,7 +41,8 @@ class WeakLensPair:
     Attributes
     ----------
     images : ndarray, shape (2, n, n)
-        Surface brightness in MJy/sr, in the order of `wavefront_cortex.instrument.LENSES`.
+        Surface brightness in MJy/sr, in the order of
+        `wavefront_cortex.nircam.instrument.LENSES`.
     errors : ndarray, shape (2, n, n)
         Pipeline uncertainties, in the same units.
     masked : ndarray of bool, shape (2, n, n)

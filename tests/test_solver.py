@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from wavefront_cortex import find_tilted_segment, retrieve
-from wavefront_cortex.maps import remove_alignment, rms_difference, segment_interiors
+from wavefront_cortex.nircam import find_tilted_segment, retrieve
+from wavefront_cortex.nircam.maps import remove_alignment, rms_difference, segment_interiors
 
 
 def test_retrieval_recovers_a_known_wavefront(network, wavefront, simulated_pair):

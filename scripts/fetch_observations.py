@@ -5,7 +5,7 @@ from pathlib import Path
 
 from astropy.table import Table
 
-from wavefront_cortex import fetch_strip
+from wavefront_cortex.nircam import fetch_strip
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

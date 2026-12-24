@@ -8,8 +8,14 @@ import numpy as np
 from astropy.table import Table
 from matplotlib.colors import LinearSegmentedColormap
 
-from wavefront_cortex import Calibration, WeakLensNetwork, fetch_strip, read_pair, retrieve
-from wavefront_cortex.maps import remove_alignment, segment_interiors
+from wavefront_cortex.nircam import (
+    Calibration,
+    WeakLensNetwork,
+    fetch_strip,
+    read_pair,
+    retrieve,
+)
+from wavefront_cortex.nircam.maps import remove_alignment, segment_interiors
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

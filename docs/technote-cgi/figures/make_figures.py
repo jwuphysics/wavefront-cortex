@@ -16,8 +16,7 @@ from matplotlib.ticker import NullFormatter
 
 from wavefront_cortex.cgi import CgiNetwork, read_field, read_state
 from wavefront_cortex.cgi.linear import fit_flux
-from wavefront_cortex.cgi.maps import band_limit
-from wavefront_cortex.cgi.solver import remove_pointing
+from wavefront_cortex.cgi.maps import band_limit, remove_pointing
 
 VISIT, STATE = "0116101005001001001", 1
 FITTED_EXPOSURES = (0, 1)

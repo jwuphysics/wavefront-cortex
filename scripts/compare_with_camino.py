@@ -17,7 +17,7 @@ from astropy.table import Table
 from camino.fitting import FitConfig, fit_data, load_data
 from scipy.ndimage import rotate
 
-from wavefront_cortex import (
+from wavefront_cortex.nircam import (
     Calibration,
     WeakLensNetwork,
     WeakLensPair,
@@ -25,9 +25,9 @@ from wavefront_cortex import (
     read_pair,
     retrieve,
 )
-from wavefront_cortex.instrument import LENSES, pupil_path
-from wavefront_cortex.maps import rms_difference
-from wavefront_cortex.network import NM
+from wavefront_cortex.nircam.instrument import LENSES, pupil_path
+from wavefront_cortex.nircam.maps import rms_difference
+from wavefront_cortex.nircam.network import NM
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

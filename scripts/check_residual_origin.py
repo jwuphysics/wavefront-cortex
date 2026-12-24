@@ -13,8 +13,14 @@ from astropy.io import fits
 from astropy.table import Table
 from camino.core import cutout_around_defocused_psf_multi
 
-from wavefront_cortex import Calibration, WeakLensNetwork, fetch_strip, read_pair, retrieve
-from wavefront_cortex.instrument import LENSES
+from wavefront_cortex.nircam import (
+    Calibration,
+    WeakLensNetwork,
+    fetch_strip,
+    read_pair,
+    retrieve,
+)
+from wavefront_cortex.nircam.instrument import LENSES
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

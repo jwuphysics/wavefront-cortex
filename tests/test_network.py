@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from wavefront_cortex import Calibration, WeakLensNetwork
-from wavefront_cortex.network import _spread_charge
+from wavefront_cortex.nircam import Calibration, WeakLensNetwork
+from wavefront_cortex.nircam.network import _spread_charge
 
 ALIGNMENT = np.array([[0.3, -0.2, 100.0], [-0.4, 0.1, -80.0]])
 
@@ -79,7 +79,7 @@ def test_forward_pass_matches_camino(wavefront):
     from astropy.io import fits
     from camino.fitting import NIRCamFresnelOptics
 
-    from wavefront_cortex.instrument import pupil_path
+    from wavefront_cortex.nircam.instrument import pupil_path
 
     jax.config.update("jax_enable_x64", True)
     transmission = (np.asarray(fits.getdata(pupil_path()), dtype=float) >= 256).astype(float)

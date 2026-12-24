@@ -337,31 +337,3 @@ class FieldFit:
             return fraction
         self.field, self.network = start, network
         return 0.0
-
-
-def remove_pointing(
-    wavefront_nm: np.ndarray, radii: np.ndarray, region: np.ndarray, focus: bool = True
-) -> np.ndarray:
-    """Subtract piston, tilt, and focus before comparing wavefront maps.
-
-    Tilt is degenerate with the pointing, and focus with the distance to the detector.
-
-    Parameters
-    ----------
-    wavefront_nm : ndarray
-    radii : ndarray
-        Grid coordinate along either axis, in pupil radii.
-    region : ndarray of bool
-        Samples used for the fit.
-    focus : bool
-        Set to False to keep focus.
-
-    Returns
-    -------
-    ndarray
-    """
-    rows, columns = np.meshgrid(radii, radii, indexing="ij")
-    terms = [np.ones_like(rows), rows, columns] + ([rows**2 + columns**2] if focus else [])
-    design = np.stack(terms, axis=-1)
-    solution = np.linalg.lstsq(design[region], wavefront_nm[region], rcond=None)[0]
-    return wavefront_nm - design @ solution

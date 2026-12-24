@@ -10,9 +10,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 
-from wavefront_cortex import Calibration, WeakLensNetwork, fetch_strip, read_pair, retrieve
-from wavefront_cortex.maps import remove_alignment, segment_interiors
-from wavefront_cortex.solver import PairFit
+from wavefront_cortex.nircam import (
+    Calibration,
+    WeakLensNetwork,
+    fetch_strip,
+    read_pair,
+    retrieve,
+)
+from wavefront_cortex.nircam.maps import remove_alignment, segment_interiors
+from wavefront_cortex.nircam.solver import PairFit
 
 EXPOSURES = ("jw12641055001_03105_00001", "jw12641055001_03104_00001")
 ITERATIONS = (0, 1, 2, 3, 6)

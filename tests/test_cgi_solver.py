@@ -16,7 +16,8 @@ from wavefront_cortex.cgi import (
 from wavefront_cortex.cgi.data import FIT_PX, READ_NOISE_E
 from wavefront_cortex.cgi.instrument import LENSES
 from wavefront_cortex.cgi.linear import LinearProblem, fit_flux, low_order_maps
-from wavefront_cortex.cgi.solver import INSTRUMENT_TERMS, POLISHED, FieldFit, remove_pointing
+from wavefront_cortex.cgi.maps import remove_pointing
+from wavefront_cortex.cgi.solver import INSTRUMENT_TERMS, POLISHED, FieldFit
 
 FLUX_E = 13000
 

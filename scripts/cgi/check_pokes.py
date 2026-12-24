@@ -19,7 +19,7 @@ from scipy.optimize import least_squares
 from wavefront_cortex.cgi import CgiCalibration, read_state
 from wavefront_cortex.cgi.aberration import PupilMap
 from wavefront_cortex.cgi.aperture import grid_radii
-from wavefront_cortex.cgi.solver import remove_pointing
+from wavefront_cortex.cgi.maps import remove_pointing
 
 VISITS = Path(__file__).with_name("visits.ecsv")
 

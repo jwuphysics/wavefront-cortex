@@ -2,13 +2,14 @@
 
 A forward pass takes a wavefront map to a predicted pair of star images through four
 layers: mirror, weak lens, propagation, and detector. Every weight is computed from the
-optics or read from a `~wavefront_cortex.calibration.Calibration`. Each layer also has a
-linearized and an adjoint form, which `wavefront_cortex.solver` uses to turn image residuals
-into wavefront corrections.
+optics or read from a `~wavefront_cortex.nircam.calibration.Calibration`. Each layer also has a
+linearized and an adjoint form, which `wavefront_cortex.nircam.solver` uses to turn image
+residuals into wavefront corrections.
 
 Conventions
 -----------
-* Image pairs have shape ``(2, n, n)`` in the order of `wavefront_cortex.instrument.LENSES`.
+* Image pairs have shape ``(2, n, n)`` in the order of
+  `wavefront_cortex.nircam.instrument.LENSES`.
 * Wavefront maps are optical path differences in nanometers, with camino's sign: the
   pupil phase is ``-2 pi OPD / wavelength``.
 * ``alignment`` has shape ``(2, 3)``: for each lens, the image shift along x and y in

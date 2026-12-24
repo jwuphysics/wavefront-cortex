@@ -26,8 +26,8 @@ def find_tilted_segment(
     """Find a starting wavefront by tilting each mirror segment in turn.
 
     Once a segment's wavefront error approaches the wavelength, the images stop changing
-    smoothly with its tilt, and `wavefront_cortex.solver.retrieve` can settle on the wrong
-    solution from a flat start. A coarse search over every segment avoids that.
+    smoothly with its tilt, and `wavefront_cortex.nircam.solver.retrieve` can settle on the
+    wrong solution from a flat start. A coarse search over every segment avoids that.
 
     Parameters
     ----------

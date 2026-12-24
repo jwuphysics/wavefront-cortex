@@ -27,13 +27,8 @@ from wavefront_cortex.cgi import (
     trace_aperture,
 )
 from wavefront_cortex.cgi.linear import Smoothing
-from wavefront_cortex.cgi.maps import rms_by_band
-from wavefront_cortex.cgi.solver import (
-    DEFAULT_SCHEDULE,
-    POLISHED,
-    predict_exposure,
-    remove_pointing,
-)
+from wavefront_cortex.cgi.maps import remove_pointing, rms_by_band
+from wavefront_cortex.cgi.solver import DEFAULT_SCHEDULE, POLISHED, predict_exposure
 
 WEAK = Smoothing(
     wavefront_slope=1e-6,

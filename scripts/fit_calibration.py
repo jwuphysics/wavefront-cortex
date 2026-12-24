@@ -6,7 +6,7 @@ from pathlib import Path
 
 from astropy.table import Table
 
-from wavefront_cortex import WeakLensNetwork, fetch_strip, fit_calibration, read_pair
+from wavefront_cortex.nircam import WeakLensNetwork, fetch_strip, fit_calibration, read_pair
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

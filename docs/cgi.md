@@ -70,7 +70,7 @@ exposures that were left out. Simulated images give 1.16 for a new exposure with
   that this light is not real. It stands in for effects that the model lacks, such as errors of the
   individual lenses.
 - Tilt is degenerate with pointing, and focus nearly so with the distance to the detector.
-  `wavefront_cortex.cgi.solver.remove_pointing` removes both before maps are compared.
+  `wavefront_cortex.cgi.maps.remove_pointing` removes both before maps are compared.
 - The images carry little information beyond about 80 cycles per pupil, where the smoothness prior
   dominates.
 

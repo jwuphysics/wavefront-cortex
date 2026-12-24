@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from wavefront_cortex import Calibration
-from wavefront_cortex.calibration import N_TERMS
-from wavefront_cortex.instrument import load_bandpass, load_pupil
+from wavefront_cortex.nircam import Calibration
+from wavefront_cortex.nircam.calibration import N_TERMS
+from wavefront_cortex.nircam.instrument import load_bandpass, load_pupil
 
 
 def test_calibration_survives_a_round_trip(tmp_path, rng):

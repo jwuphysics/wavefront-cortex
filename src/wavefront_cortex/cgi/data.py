@@ -44,7 +44,7 @@ GAIN_E_PER_DN = 8.7
 ROW_TRANSFER_S = 223.5e-6
 SATURATION_E = 78000.0
 
-DARK_PATH = Path(__file__).parents[1] / "data" / "cgi_dark.fits"
+DARK_PATH = Path(__file__).with_name("dark.fits")
 DARK_AREA = (slice(320, 704), slice(320, 720))
 """Rows and columns of the image that the dark covers."""
 

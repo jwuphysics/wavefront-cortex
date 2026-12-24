@@ -8,7 +8,6 @@ amplitude.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
@@ -58,7 +57,7 @@ PRIOR_SIGMA = np.concatenate([group.prior_sigma for group in TERM_GROUPS])
 
 @dataclass(frozen=True)
 class Calibration:
-    """Fixed instrument terms used by `wavefront_cortex.network.WeakLensNetwork`.
+    """Fixed instrument terms used by `wavefront_cortex.nircam.network.WeakLensNetwork`.
 
     Attributes
     ----------
@@ -155,5 +154,4 @@ class Calibration:
         It was fitted to the pair taken on 2025 December 17 and applies to the
         wavefront-sensing field point used since December 2024.
         """
-        path = files("wavefront_cortex").joinpath("data", "calibration_nrca1.fits")
-        return cls.read(str(path))
+        return cls.read(Path(__file__).with_name("calibration_nrca1.fits"))

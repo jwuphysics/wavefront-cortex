@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from wavefront_cortex import Calibration, WeakLensNetwork, WeakLensPair
+from wavefront_cortex.nircam import Calibration, WeakLensNetwork, WeakLensPair
 
 
 @pytest.fixture(scope="session")

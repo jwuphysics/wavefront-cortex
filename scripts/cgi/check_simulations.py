@@ -32,9 +32,9 @@ from wavefront_cortex.cgi.instrument import (
     PUPIL_DIAMETER_M,
     ray_matrix,
 )
-from wavefront_cortex.cgi.maps import BANDS, band_limit, rms_by_band
+from wavefront_cortex.cgi.maps import BANDS, band_limit, remove_pointing, rms_by_band
 from wavefront_cortex.cgi.propagation import pixel_response
-from wavefront_cortex.cgi.solver import predict_exposure, remove_pointing
+from wavefront_cortex.cgi.solver import predict_exposure
 
 # Five samples that each carry a fifth of the light through band 1B. The retrieval uses three.
 WAVELENGTHS_M = (567.090e-9, 571.052e-9, 574.466e-9, 578.018e-9, 581.828e-9)

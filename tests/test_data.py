@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from wavefront_cortex import data, fetch_strip, read_pair
+from wavefront_cortex.nircam import data, fetch_strip, read_pair
 
 
 @pytest.fixture

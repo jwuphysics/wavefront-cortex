@@ -32,7 +32,7 @@ wavefront-cortex = "wavefront_cortex.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-wavefront_cortex = ["data/*.fits"]
+"*" = ["*.fits"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

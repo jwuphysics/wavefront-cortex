@@ -6,7 +6,7 @@ from pathlib import Path
 
 from astropy.table import Table
 
-from wavefront_cortex import (
+from wavefront_cortex.nircam import (
     Calibration,
     WeakLensNetwork,
     WeakLensPair,
@@ -14,7 +14,7 @@ from wavefront_cortex import (
     read_pair,
     retrieve,
 )
-from wavefront_cortex.maps import rms_difference
+from wavefront_cortex.nircam.maps import rms_difference
 
 OBSERVATIONS = Path(__file__).with_name("observations.ecsv")
 

@@ -13,8 +13,7 @@ import numpy as np
 from astropy.table import Table
 
 from wavefront_cortex.cgi import read_field, read_state
-from wavefront_cortex.cgi.maps import BANDS, rms_by_band
-from wavefront_cortex.cgi.solver import remove_pointing
+from wavefront_cortex.cgi.maps import BANDS, remove_pointing, rms_by_band
 
 VISITS = Path(__file__).with_name("visits.ecsv")
 REFERENCE = "0116101005001001001"

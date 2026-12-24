@@ -105,7 +105,7 @@ def retrieve(
         Iterations that fit pointing and defocus before the wavefront is freed.
     initial_opd_nm : ndarray, optional
         Starting wavefront. The default is flat. After a large segment tilt, use
-        `wavefront_cortex.starts.find_tilted_segment` instead.
+        `wavefront_cortex.nircam.starts.find_tilted_segment` instead.
     keep_history : bool
         Record the state after every iteration.
 

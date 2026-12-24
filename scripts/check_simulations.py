@@ -26,9 +26,13 @@ from camino.fitting import (
 )
 from compare_with_camino import fit_with_camino
 
-from wavefront_cortex import WeakLensNetwork, find_tilted_segment, read_pair, retrieve
-from wavefront_cortex.instrument import NOMINAL_DEFOCUS_M, PIXEL_SCALE_ARCSEC, pupil_path
-from wavefront_cortex.maps import remove_alignment, rms_difference, segment_interiors
+from wavefront_cortex.nircam import WeakLensNetwork, find_tilted_segment, read_pair, retrieve
+from wavefront_cortex.nircam.instrument import (
+    NOMINAL_DEFOCUS_M,
+    PIXEL_SCALE_ARCSEC,
+    pupil_path,
+)
+from wavefront_cortex.nircam.maps import remove_alignment, rms_difference, segment_interiors
 
 N_PUPIL = 1024
 N_DETECTOR = 160

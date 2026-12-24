@@ -36,6 +36,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Lets the two instruments have test files with the same names.
+addopts = ["--import-mode=importlib"]
 markers = ["slow: takes more than about ten seconds"]
 
 [tool.ruff]

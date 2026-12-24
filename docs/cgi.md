@@ -76,9 +76,9 @@ exposures that were left out. Simulated images give 1.16 for a new exposure with
 
 ## Reproduce the results
 
-Install the package as described in [details.md](details.md), then run these from the top of the
-repository. The visits are listed in `scripts/cgi/visits.ecsv`. Scripts with several fits accept
-`--workers 2` to run two at once, and the times below are for that case.
+Install the package as described in [details.md](details.md), then run the scripts in `scripts/cgi`
+from the top of the repository. The visits are listed beside them, in `visits.ecsv`. Scripts with
+several fits accept `--workers 2` to run two at once, and the times below are for that case.
 
 | Script | What it does |
 |---|---|

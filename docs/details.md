@@ -68,8 +68,8 @@ cd wavefront-cortex
 pip install -e ".[dev]"
 ```
 
-Then run these from the top of the repository. The observations are listed in
-`scripts/observations.ecsv`.
+Then run the scripts in `scripts/nircam` from the top of the repository. The observations are
+listed beside them, in `observations.ecsv`.
 
 | Script | What it does |
 |---|---|
@@ -102,7 +102,8 @@ of `nircam`, and [cgi.md](cgi.md) lists those of `cgi`:
 The note's source is in `docs/technote`. Its figures come from `figures/loop.tex` and
 `figures/make_figures.py`.
 
-Run the tests with `pytest`, or `pytest -m "not slow"` for the quick ones.
+Run the tests with `pytest`, or `pytest -m "not slow"` for the quick ones. The tests of each
+instrument are in `tests/nircam` and `tests/cgi`.
 
 ## Credits
 

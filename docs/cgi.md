@@ -62,7 +62,8 @@ exposures that were left out. Simulated images give 1.16 for a new exposure with
 ## Limitations
 
 - The absolute wavefront is less certain than its changes, because errors that the lenses share
-  look like errors of the telescope.
+  look like errors of the telescope. In simulations, below 3 cycles per pupil, they add 3.2 nm. That is
+  more than the 2.6 nm that we retrieve in flight at those scales.
 - χ² for new exposures is higher in flight than in simulations with realistic lens errors. We have
   not found the cause. The residuals are alike in all visits and move with the star's image, unlike
   errors of the detector or of a lens.

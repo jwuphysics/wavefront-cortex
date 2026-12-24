@@ -100,8 +100,10 @@ def main() -> None:
     chi2 = Table.read(args.fields / "chi2.ecsv")
     held_out = chi2[chi2["role"] == "evaluation"]
     models = Table.read("models.ecsv")
-    focus = Table.read("in_focus.ecsv")
-    focus = focus[(focus["role"] == "evaluation") & (focus["error_nm"] > LARGE_ERROR_NM)]
+    in_focus = Table.read("in_focus.ecsv")
+    in_focus = in_focus[in_focus["role"] == "evaluation"]
+    large = in_focus["error_nm"] > LARGE_ERROR_NM
+    focus, others = in_focus[large], in_focus[~large]
     pokes = Table.read("pokes.ecsv")
     ratios = {
         source: np.array(
@@ -137,6 +139,8 @@ def main() -> None:
         "SimMid": f"{ideal.meta['error_60']:.1f}",
         "SimLensLow": f"{measured.meta['error_23']:.1f}",
         "SimLensMid": f"{measured.meta['error_60']:.1f}",
+        "SimLensSmooth": f"{measured['error'][0]:.1f}",
+        "WaveSmooth": f"{scales['wavefront'][0]:.1f}",
         "ChiSim": f"{ideal.meta['chi2_left_out']:.2f}",
         "ChiSimLens": f"{measured.meta['chi2_left_out']:.2f}",
         "NStates": f"{len(held_out)}",
@@ -148,15 +152,20 @@ def main() -> None:
         "ContrastSpeckles": power(speckles),
         "ContrastRepeat": power(repeat),
         "ContrastDark": power(dark),
-        "ContrastRatio": f"{round(speckles / repeat, -1):.0f}",
+        "ContrastRatio": f"{round(speckles / repeat, -2):.0f}",
         "FocusStates": f"{len(focus)}",
         "FocusRetrieved": f"{np.median(focus['retrieved']):.0f}",
         "FocusPerfect": f"{np.median(focus['perfect']):.0f}",
+        "FocusOthers": f"{len(others)}",
+        "FocusOthersLargest": f"{others['error_nm'].max():.0f}",
+        "FocusOthersRetrieved": f"{np.median(others['retrieved']):.1f}",
+        "FocusOthersPerfect": f"{np.median(others['perfect']):.1f}",
         "PupilTraced": f"{pupil['calibrated'].mean():.2f}",
         "PupilIdeal": f"{pupil['ideal'].mean():.2f}",
         "OriginRatio": f"{origin['ratio'].min():.2f}--{origin['ratio'].max():.2f}",
         "PokeMaps": f"{ratios['wavefront'].mean():.3f}",
         "PokeImages": f"{ratios['pupil image'].mean():.3f}",
+        "PokeDistances": f"{pokes.meta['from_distances']:.3f}",
         "BestShift": f"${best_value(scan, 'detector_shift_mm'):.1f}$",
         "BestPupilShift": f"${best_value(scan, 'pupil_lens_shift_mm'):.1f}$",
         "BestOffset": f"{best_value(scan, 'pupil_lens_offset_column'):.2f}",

@@ -1,12 +1,16 @@
-"""Compare three versions of the model, on simulated images and on repeated visits.
+"""Compare versions of the model, on simulated images and on repeated visits.
 
 The simulations include the lens errors that JPL measured on the ground, so they show which
 version recovers the true wavefront best. Chi-squared of an exposure that was left out does not
 show that, because errors of the lenses are the same in every exposure.
+
+JPL's model has an ideal pupil lens. The version with such a lens therefore differs from the
+adopted one only on the repeated visits.
 """
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +19,7 @@ from check_simulations import FITTED_EXPOSURES, load, wavefront_error
 from compare_visits import REPEATED
 
 from wavefront_cortex.cgi import (
+    CgiCalibration,
     CgiNetwork,
     find_unpoked_state,
     read_state,
@@ -23,7 +28,12 @@ from wavefront_cortex.cgi import (
 )
 from wavefront_cortex.cgi.linear import Smoothing
 from wavefront_cortex.cgi.maps import rms_by_band
-from wavefront_cortex.cgi.solver import FIRM, POLISHED, predict_exposure, remove_pointing
+from wavefront_cortex.cgi.solver import (
+    DEFAULT_SCHEDULE,
+    POLISHED,
+    predict_exposure,
+    remove_pointing,
+)
 
 WEAK = Smoothing(
     wavefront_slope=1e-6,
@@ -34,16 +44,27 @@ WEAK = Smoothing(
 )
 MODELS = {
     "adopted": (POLISHED, False),
+    "ideal pupil lens": (POLISHED, False),
     "dark shadows": (POLISHED, True),
     "weak smoothing": (WEAK, False),
 }
+IDEAL_PUPIL_LENS = replace(
+    CgiCalibration(),
+    pupil_lens_aberration=0.0,
+    pupil_lens_offset=(0.0, 0.0),
+    pupil_lens_shift_mm=1.05,
+)
+"""The distance is the one that predicts new exposures best without the aberration."""
 CONTROLLED = ((0, 23),)
 
 
 def fit(model: str, images, network):
     """Retrieve a field with one version of the model."""
     smoothing, dark_shadows = MODELS[model]
-    schedule = ((FIRM, 5, 15), (smoothing, 3, 30), (smoothing, 7, 40))
+    schedule = tuple(
+        (smoothing if prior is POLISHED else prior, n_iterations, n_steps)
+        for prior, n_iterations, n_steps in DEFAULT_SCHEDULE
+    )
     return retrieve(images, network, schedule=schedule, dark_shadows=dark_shadows)
 
 
@@ -61,9 +82,10 @@ def fit_visit(model: str, directory: Path, visit: str):
     """Wavefront of one visit, and chi-squared of the exposure that was left out."""
     path = directory / f"cgi_{visit}.fits"
     state = find_unpoked_state(path)
-    aperture = trace_aperture(read_state(path, state)[0])
+    calibration = IDEAL_PUPIL_LENS if model == "ideal pupil lens" else CgiCalibration()
+    aperture = trace_aperture(read_state(path, state)[0], calibration=calibration)
     images = read_state(path, state, FITTED_EXPOSURES)
-    network = CgiNetwork(aperture, images[0])
+    network = CgiNetwork(aperture, images[0], calibration)
     result = fit(model, images, network)
     chi2 = predict_exposure(read_state(path, state, (2,)), network, result.field)[1:].mean()
     return result.field.wavefront_nm, aperture, chi2
@@ -78,7 +100,11 @@ def main() -> None:
     args = parser.parse_args()
 
     with ProcessPoolExecutor(args.workers) as pool:
-        simulated = {m: pool.submit(fit_simulation, m, args.directory) for m in MODELS}
+        simulated = {
+            m: pool.submit(fit_simulation, m, args.directory)
+            for m in MODELS
+            if m != "ideal pupil lens"
+        }
         observed = {
             m: [pool.submit(fit_visit, m, args.directory, visit) for visit in REPEATED]
             for m in MODELS
@@ -92,9 +118,8 @@ def main() -> None:
             difference = remove_pointing(first - second, aperture.radii, region) / np.sqrt(2)
             repeat = rms_by_band(difference, region, CONTROLLED)[0]
             left_out = (chi2 + other_chi2) / 2
-            rows.append(
-                (model, *simulated[model].result(), repeat, difference[region].std(), left_out)
-            )
+            in_simulation = simulated.get(model, simulated["adopted"]).result()
+            rows.append((model, *in_simulation, repeat, difference[region].std(), left_out))
     names = ("simulated_23", "simulated_all", "simulated_left_out")
     names += ("repeat_23", "repeat_all", "left_out")
     table = Table(rows=rows, names=("model", *names))

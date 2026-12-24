@@ -8,6 +8,8 @@ import numpy as np
 from scipy import fft
 from scipy.ndimage import gaussian_filter, label, map_coordinates, spline_filter
 
+from .aberration import PupilMap
+from .calibration import CgiCalibration
 from .data import StarImage
 from .instrument import PUPIL_DIAMETER_M
 
@@ -71,7 +73,11 @@ def grid_meters(n_pupil: int, beam_diameter_percent: float = 0.0) -> np.ndarray:
     return grid_radii(n_pupil) * PUPIL_DIAMETER_M / 2 * (1 + beam_diameter_percent / 100)
 
 
-def trace_aperture(pupil_image: StarImage, n_pupil: int = N_PUPIL) -> Aperture:
+def trace_aperture(
+    pupil_image: StarImage,
+    n_pupil: int = N_PUPIL,
+    calibration: CgiCalibration | None = None,
+) -> Aperture:
     """Find the aperture's outline on a pupil image.
 
     Parameters
@@ -80,6 +86,9 @@ def trace_aperture(pupil_image: StarImage, n_pupil: int = N_PUPIL) -> Aperture:
         Image through the PUPIL lens with the deformable mirrors in their flat state.
     n_pupil : int
         Width of the pupil grid.
+    calibration : CgiCalibration, optional
+        Describes the distortion of the image by the pupil lens, which is undone. The default
+        is the calibration from flight data.
 
     Returns
     -------
@@ -93,9 +102,14 @@ def trace_aperture(pupil_image: StarImage, n_pupil: int = N_PUPIL) -> Aperture:
     fine = radii[0] - step / 2 + step / _SUBSAMPLES * (np.arange(n_pupil * _SUBSAMPLES) + 0.5)
     smooth = gaussian_filter(np.where(pupil_image.bad, 0, pupil_image.data), 0.5)
     level = np.median(pupil_image.data[pupil_image.lit])
-    points = np.meshgrid(
-        row + fine * radius + middle, column + fine * radius + middle, indexing="ij"
-    )
+    calibration = calibration or CgiCalibration()
+    pupil_map = PupilMap(calibration.pupil_lens_aberration, calibration.pupil_lens_offset)
+    rim_row, rim_column, rim_radius = pupil_map.rim()
+    rows, columns = pupil_map.position(*np.meshgrid(fine, fine, indexing="ij"))
+    points = [
+        row + (rows - rim_row) * radius / rim_radius + middle,
+        column + (columns - rim_column) * radius / rim_radius + middle,
+    ]
     intensity = map_coordinates(
         spline_filter(smooth / level, order=3), points, order=3, prefilter=False
     )

@@ -25,23 +25,27 @@ As a prior, it expects 8 nm RMS at 40-60 cycles per pupil and less power on fine
 is within a factor of two of the power in the retrieved maps. It hardly affects larger scales,
 which the images measure well.
 
-Weaker smoothing lowers chi-squared, even for exposures that were left out, because errors of
-the lenses repeat and the maps can absorb them. The wavefront gets worse, however: its error in
-simulations and the difference between repeated visits both more than double.
+Weaker smoothing lowers chi-squared, even for exposures that were left out, because effects
+that the model lacks repeat in every exposure, and the maps can absorb them. The wavefront gets
+worse, however. Over all scales, its error in simulations and the difference between repeated
+visits both more than double.
 """
 
-DEFAULT_SCHEDULE = ((FIRM, 5, 15), (POLISHED, 3, 30), (POLISHED, 7, 40))
+DEFAULT_SCHEDULE = ((FIRM, 5, 15), (POLISHED, 2, 30), (POLISHED, 5, 40))
 """Smoothing, iterations, and conjugate-gradient steps of each stage."""
 
 INSTRUMENT_TERMS = (
     InstrumentTerm("detector_shift_mm", tolerance=5.0, step=0.02),
+    InstrumentTerm("pupil_lens_shift_mm", tolerance=5.0, step=0.05),
+    InstrumentTerm("pupil_lens_offset", tolerance=0.5, step=0.02, index=0),
+    InstrumentTerm("pupil_lens_offset", tolerance=0.5, step=0.02, index=1),
     InstrumentTerm("charge_diffusion_px2", tolerance=1.0, step=0.02),
 )
 """Terms fitted by `fit_instrument`."""
 
 OPTICAL_TERMS = (
     InstrumentTerm("beam_diameter_percent", tolerance=1.0, step=0.02),
-    *(InstrumentTerm("focal_length_percent", 0.1, 0.01, lens) for lens in range(4)),
+    *(InstrumentTerm("focal_length_percent", 0.1, 0.01, index) for index in range(4)),
 )
 """Further terms that test the prescription.
 
@@ -132,15 +136,39 @@ def predict_exposure(
     """
     fit = FieldFit(images, network, field)
     fit.align(4)
+    paths = [network.paths(image.lens, fit.field) for image in images]
 
-    def misfit(jitter_px2):
-        fit.field = replace(fit.field, jitter_px2=float(jitter_px2))
-        return fit.chi2()[1:].sum()
+    def chi2(jitter_px2):
+        models = [
+            expose(p, network.response(image.lens, float(jitter_px2)))
+            for p, image in zip(paths, images, strict=True)
+        ]
+        return measure_chi2(images, models)
 
     options = {"maxiter": 9}
-    best = minimize_scalar(misfit, bounds=(-0.1, 1.5), method="bounded", options=options)
-    misfit(best.x)
-    return fit.chi2()
+    best = minimize_scalar(
+        lambda jitter_px2: chi2(jitter_px2)[1:].sum(),
+        bounds=(-0.1, 1.5),
+        method="bounded",
+        options=options,
+    )
+    return chi2(best.x)
+
+
+def measure_chi2(images: list[StarImage], models: list[np.ndarray]) -> np.ndarray:
+    """Mean squared residual in the lit pixels of each image, with the flux fitted.
+
+    Parameters
+    ----------
+    images : list of StarImage
+    models : list of ndarray
+        Predicted images for any flux.
+    """
+    values = []
+    for image, model in zip(images, models, strict=True):
+        _, residual = fit_flux(image, model)
+        values.append(np.mean(residual[image.lit] ** 2))
+    return np.array(values)
 
 
 def fit_instrument(
@@ -198,6 +226,7 @@ class FieldFit:
         self.is_open = network.aperture.is_open
         self.is_fitted = self.is_open if dark_shadows else np.ones_like(self.is_open)
         self.low_orders = low_order_maps(network.aperture.radii, self.is_open)
+        self._kept = None
 
     def align(self, n_iterations: int = 6) -> None:
         """Fit the star's position in each defocused image with the wavefront held fixed."""
@@ -219,19 +248,37 @@ class FieldFit:
                 star[index] += np.clip(step, -6, 6)
             self.field = replace(self.field, star_px=star)
 
+    def _evaluate(self) -> tuple[list, list[np.ndarray]]:
+        """Propagate the current field, unless that has just been done."""
+        kept, current = self._kept, (self.field, self.network)
+        if kept is None or any(a is not b for a, b in zip(kept[0], current, strict=True)):
+            field, network = current
+            operators = [
+                (
+                    network.paths(image.lens, field),
+                    network.response(image.lens, field.jitter_px2),
+                )
+                for image in self.images
+            ]
+            self._kept = current, operators, [expose(*operator) for operator in operators]
+        return self._kept[1:]
+
+    def operators(self) -> list[tuple]:
+        """Light paths and pixel response of each image, for the linearized passes."""
+        return self._evaluate()[0]
+
+    def models(self) -> list[np.ndarray]:
+        """Predicted images for unit flux."""
+        return self._evaluate()[1]
+
     def scaled_models(self) -> list[np.ndarray]:
-        """Return the predicted images in electrons."""
-        models = [self.network.predict(image.lens, self.field) for image in self.images]
-        pairs = zip(self.images, models, strict=True)
+        """Predicted images in electrons."""
+        pairs = zip(self.images, self.models(), strict=True)
         return [np.float32(fit_flux(image, model)[0]) * model for image, model in pairs]
 
     def chi2(self) -> np.ndarray:
         """Mean squared residual in the lit pixels of each image."""
-        values = []
-        for image, model in zip(self.images, self.scaled_models(), strict=True):
-            squared = (image.data - model) ** 2 / image.variance
-            values.append(squared[image.lit].mean())
-        return np.array(values)
+        return measure_chi2(self.images, self.models())
 
     def update(
         self,

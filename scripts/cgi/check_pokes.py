@@ -3,7 +3,8 @@
 Most visits include a state with a grid of poked actuators. The spacing of the grid in the
 retrieved map tests its scale, which the calibration took from the optical prescription. Strong
 pokes of DM2 also leave marks on the raw pupil image, because DM2 is not at a pupil. Their
-spacing needs no model at all.
+spacing needs no model at all. To compare both, the map is projected onto the detector with the
+distortion of the pupil lens.
 """
 
 import argparse
@@ -15,7 +16,8 @@ from astropy.table import Table
 from scipy.ndimage import binary_erosion, gaussian_filter, maximum_filter
 from scipy.optimize import least_squares
 
-from wavefront_cortex.cgi import read_state
+from wavefront_cortex.cgi import CgiCalibration, read_state
+from wavefront_cortex.cgi.aberration import PupilMap
 from wavefront_cortex.cgi.aperture import grid_radii
 from wavefront_cortex.cgi.solver import remove_pointing
 
@@ -94,7 +96,15 @@ def fit_grid(spots: np.ndarray, pitch, stride: int = 4):
     return spacing, error, int(used.sum())
 
 
-def fit_actuators(change_nm, region, scale_px, pitch, spots, stride: int = 4) -> dict:
+def detector_positions(radii: np.ndarray, radius_px: float) -> np.ndarray:
+    """Rows and columns where the pupil lens puts every sample of a map, in EXCAM pixels."""
+    calibration = CgiCalibration()
+    pupil_map = PupilMap(calibration.pupil_lens_aberration, calibration.pupil_lens_offset)
+    positions = np.array(pupil_map.position(*np.meshgrid(radii, radii, indexing="ij")))
+    return positions * radius_px / pupil_map.rim()[2]
+
+
+def fit_actuators(change_nm, region, positions, pitch, spots, stride: int = 4) -> dict:
     """Fit the measured influence function at every point of a poke grid.
 
     Parameters
@@ -102,23 +112,21 @@ def fit_actuators(change_nm, region, scale_px, pitch, spots, stride: int = 4) ->
     change_nm : ndarray
         Wavefront with pokes minus wavefront without.
     region : ndarray of bool
-    scale_px : float
-        EXCAM pixels per sample.
+    positions : ndarray
+        Rows and columns of the samples on the detector.
     pitch : tuple of float
         First guess of the actuator spacing in pixels.
     spots : ndarray
-        Rough positions of the pokes, in samples from the middle.
+        Rough positions of the pokes on the detector.
 
     Returns
     -------
     dict
         Spacing, rotation, their errors, heights, and residual.
     """
-    middle = (len(change_nm) - 1) / 2
-    rows, columns = (np.indices(change_nm.shape) - middle) * scale_px
-    rows, columns, data = rows[region], columns[region], change_nm[region]
+    rows, columns, data = *(x[region] for x in positions), change_nm[region]
+    scale_px = np.mean(np.diff(positions[0], axis=0)[region[1:]])
     step = stride * np.asarray(pitch)
-    spots = spots * scale_px
     offset = np.angle(np.exp(2j * np.pi * spots / step).sum(axis=0)) / (2 * np.pi) * step
     limits = [np.round((edge - offset) / step) for edge in (spots.min(0), spots.max(0))]
     index = np.array(
@@ -129,7 +137,7 @@ def fit_actuators(change_nm, region, scale_px, pitch, spots, stride: int = 4) ->
         ]
     )
 
-    def positions(p):
+    def grid_points(p):
         along_rows = (
             stride * p[2] * np.stack([np.cos(p[4]) * index[:, 0], -np.sin(p[4]) * index[:, 0]])
         )
@@ -144,7 +152,7 @@ def fit_actuators(change_nm, region, scale_px, pitch, spots, stride: int = 4) ->
     covered = [
         np.sum(np.hypot(rows - y, columns - x) < reach_px) * scale_px**2
         > 0.8 * np.pi * reach_px**2
-        for y, x in positions(start).T
+        for y, x in grid_points(start).T
     ]
     index = index[covered]
     radius = np.hypot(rows, columns).max()
@@ -157,7 +165,7 @@ def fit_actuators(change_nm, region, scale_px, pitch, spots, stride: int = 4) ->
 
     def solve(p):
         design = np.zeros((len(rows), len(index)))
-        for column, (y, x) in enumerate(positions(p).T):
+        for column, (y, x) in enumerate(grid_points(p).T):
             near = np.hypot(rows - y, columns - x) < 2.7 * max(p[2], p[3])
             design[near, column] = influence(
                 (rows[near] - y) / p[2], (columns[near] - x) / p[3]
@@ -210,9 +218,10 @@ def main() -> None:
                 change = hdus["WAVEFRONT"].data - reference
             change = remove_pointing(change, radii, region)
             spots = find_spots(np.where(region, change, 0), region, 2.5, 9)
-            scale = (radii[1] - radii[0]) * radius_px
+            positions = detector_positions(radii, radius_px)
+            nearest = tuple(np.round(spots).astype(int).T)
             fit = fit_actuators(
-                change, region, scale, GROUND_PITCH_PX[mirror], spots - (len(change) - 1) / 2
+                change, region, positions, GROUND_PITCH_PX[mirror], positions[:, *nearest].T
             )
             ratio = fit["spacing"] / GROUND_PITCH_PX[mirror]
             ratios.append(ratio)

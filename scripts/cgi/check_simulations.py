@@ -8,6 +8,7 @@ takes about fifteen minutes, so they are saved and reused.
 
 import argparse
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -142,16 +143,13 @@ def load(directory: Path, lens_errors: bool):
     reference = read_state(directory / REFERENCE, 1, FITTED_EXPOSURES)
     images = make_images(path, reference, blur, len(FITTED_EXPOSURES), seed=1)
     left_out = make_images(path, reference, blur, 1, seed=2)
-    aperture = trace_aperture(images[0])
 
-    # The model's telescope is slightly undersized, and its lenses are where JPL placed them.
+    # JPL's model has ideal lenses in their prescribed places. Its telescope is slightly small.
+    calibration = replace(CgiCalibration.ideal(), charge_diffusion_px2=blur)
+    aperture = trace_aperture(images[0], calibration=calibration)
     nominal_px = abs(ray_matrix("PUPIL")[0, 0]) * PUPIL_DIAMETER_M / 2 / PIXEL_PITCH_M
     scale = aperture.radius_px / nominal_px
-    calibration = CgiCalibration(
-        detector_shift_mm=0.0,
-        charge_diffusion_px2=blur,
-        beam_diameter_percent=100 * (scale - 1),
-    )
+    calibration = replace(calibration, beam_diameter_percent=100 * (scale - 1))
     network = CgiNetwork(aperture, images[0], calibration)
     return images, left_out, network, true_field(path, aperture.radii * scale)
 

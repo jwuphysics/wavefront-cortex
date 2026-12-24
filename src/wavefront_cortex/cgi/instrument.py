@@ -72,6 +72,45 @@ def refractive_index(glass: str, wavelength_m: float) -> float:
     return a + b * x + c * x**2
 
 
+def distance_to_lens(wavelength_m: float = MEAN_WAVELENGTH_M) -> float:
+    """Return the distance from the last pupil to the lenses.
+
+    The filter in between counts with its thickness divided by its refractive index.
+    """
+    filter_m = _FILTER_THICKNESS_M / refractive_index("silica", wavelength_m)
+    return _PUPIL_TO_FILTER_M + filter_m + _FILTER_TO_LENS_M
+
+
+def distance_to_detector(lens: str) -> float:
+    """Return the distance from the last surface of a lens to the detector."""
+    return _LENS_TO_DETECTOR_M + _EXTRA_DISTANCE_M[lens]
+
+
+def lens_surfaces(
+    lens: str, wavelength_m: float = MEAN_WAVELENGTH_M
+) -> list[tuple[float, float, float]]:
+    """List the surfaces of a lens in the order that light meets them.
+
+    Returns
+    -------
+    list of tuple
+        Distance of the vertex from the first one, radius of curvature, and refractive index
+        behind the surface.
+    """
+    if lens in _SINGLETS:
+        elements, gap = (("silica", *_SINGLETS[lens]),), 0.0
+    elif lens == "PUPIL":
+        elements, gap = _PUPIL_DOUBLET, _PUPIL_DOUBLET_GAP_M
+    else:
+        elements, gap = _IMAGING_DOUBLET, _IMAGING_DOUBLET_GAP_M
+    surfaces, vertex = [], 0.0
+    for glass, front, back, thickness in elements:
+        surfaces.append((vertex, front, refractive_index(glass, wavelength_m)))
+        surfaces.append((vertex + thickness, back, 1.0))
+        vertex += thickness + gap
+    return surfaces
+
+
 def ray_matrix(
     lens: str,
     wavelength_m: float = MEAN_WAVELENGTH_M,
@@ -97,9 +136,8 @@ def ray_matrix(
         ``[[A, B], [C, D]]``. A pupil point at height x, tilted by angle t, lands at
         ``A x + B t`` on the detector.
     """
-    to_lens = _FILTER_THICKNESS_M / refractive_index("silica", wavelength_m)
-    to_lens += _FILTER_TO_LENS_M + _PUPIL_TO_FILTER_M
-    to_detector = _LENS_TO_DETECTOR_M + _EXTRA_DISTANCE_M[lens] + detector_shift_m
+    to_lens = distance_to_lens(wavelength_m)
+    to_detector = distance_to_detector(lens) + detector_shift_m
 
     if lens in _SINGLETS:
         focal, front, back = _thick_lens("silica", wavelength_m, *_SINGLETS[lens])

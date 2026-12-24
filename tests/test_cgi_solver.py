@@ -138,9 +138,9 @@ def test_field_survives_a_round_trip(tmp_path, cgi_network, truth):
     assert header["CHI2_3"] == 3
 
 
-def test_calibration_puts_the_lenses_level_with_the_imaging_lens():
+def test_calibration_puts_the_defocus_lenses_level_with_the_imaging_lens():
     # The prescription has these lenses 2 mm farther from the detector.
-    assert CgiCalibration.prescription().detector_shift_mm == 0
+    assert CgiCalibration.ideal().detector_shift_mm == 0
     assert CgiCalibration().detector_shift_mm == pytest.approx(-2, abs=0.05)
 
 

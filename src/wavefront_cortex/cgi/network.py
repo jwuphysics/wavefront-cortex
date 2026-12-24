@@ -3,7 +3,8 @@
 One complex field at the last pupil predicts all five images. For each lens the layers are the
 pupil field, the lens, propagation to the detector, and the pixel response. The propagation
 weights are Fresnel integrals of the optical prescription, from
-`wavefront_cortex.cgi.propagation`.
+`wavefront_cortex.cgi.propagation`. For the pupil lens, the phase of its spherical aberration
+is an extra layer between two steps of the propagation.
 
 Conventions
 -----------
@@ -11,8 +12,9 @@ Conventions
 * Wavefront maps are optical path differences in nanometers. Positive values delay the phase
   by ``+2 pi OPD / wavelength``, as in PROPER.
 * The model allows light in the shadows of the secondary mirror and its supports, although the
-  pupil images show that they are almost dark. The light stands in for errors of the individual
-  lenses, which the model lacks, and it keeps some of them out of the wavefront.
+  pupil images show that they are almost dark. The light stands in for effects that the model
+  lacks, such as errors of the individual lenses, and it keeps some of them out of the
+  wavefront.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .aberration import PupilMap, lens_phase
 from .aperture import Aperture, grid_meters
 from .calibration import CgiCalibration
 from .data import FIT_PX, StarImage
@@ -34,7 +37,13 @@ from .instrument import (
     WAVELENGTHS_M,
     ray_matrix,
 )
-from .propagation import lens_weights, pixel_response
+from .propagation import (
+    IdealLensLayer,
+    LensLayer,
+    ideal_lens_layer,
+    lens_layer,
+    pixel_response,
+)
 
 NM = 1e-9
 OVERSAMPLE = 2
@@ -94,8 +103,8 @@ class LightPath:
         Amplitude that turns when the wavefront changes, or 1 in the shadows.
     focal : ndarray
         Field at the detector.
-    rows, columns : ndarray
-        Propagation weights along each axis.
+    layer : LensLayer or IdealLensLayer
+        Propagation weights.
     wavenumber : float
         Phase change per nanometer of wavefront.
     weight : float
@@ -106,8 +115,7 @@ class LightPath:
     phasor: np.ndarray
     lever: np.ndarray
     focal: np.ndarray
-    rows: np.ndarray
-    columns: np.ndarray
+    layer: LensLayer | IdealLensLayer
     wavenumber: float
     weight: float
 
@@ -147,7 +155,7 @@ class CgiNetwork:
         self.row_radii = np.repeat(aperture.radii[:, None], n_pupil, 1).astype(np.float32)
         self.column_radii = self.row_radii.T.copy()
         middle = (pupil_image.size - 1) / 2
-        self._pupil_offset = tuple(
+        self._rim_offset = tuple(
             aperture.center_px[axis] - pupil_image.origin[axis] - middle for axis in (0, 1)
         )
         self.calibrate(calibration or CgiCalibration())
@@ -160,13 +168,17 @@ class CgiNetwork:
         self._matrices = {lens: self._ray_matrix(lens) for lens in LENSES}
         # The pupil image sets its own scale: its measured radius fixes the magnification.
         nominal_px = abs(self._matrices["PUPIL"][0, 0]) * self._beam_radius_m / PIXEL_PITCH_M
-        self._pupil_magnification_error = self.aperture.radius_px / nominal_px - 1
+        pupil_map = PupilMap(calibration.pupil_lens_aberration, calibration.pupil_lens_offset)
+        rim_row, rim_column, rim_radius = pupil_map.rim()
+        scale_px = self.aperture.radius_px / rim_radius
+        self._pupil_magnification_error = scale_px / nominal_px - 1
+        self._pupil_offset = (
+            self._rim_offset[0] - rim_row * scale_px,
+            self._rim_offset[1] - rim_column * scale_px,
+        )
 
-        self._weights = {lens: self._build(lens, OVERSAMPLE) for lens in LENSES}
-        self._curvature_weights = {
-            lens: self._build(lens, _CURVATURE_OVERSAMPLE[lens], mean_only=True)
-            for lens in LENSES
-        }
+        self._weights = {lens: self._build(lens) for lens in LENSES}
+        self._curvature_weights = {lens: self._build(lens, curvature=True) for lens in LENSES}
 
     # ------------------------------------------------------------- geometry
 
@@ -190,30 +202,34 @@ class CgiNetwork:
 
     def _ray_matrix(self, lens: str, wavelength_m: float = MEAN_WAVELENGTH_M) -> np.ndarray:
         if lens == "PUPIL":
-            return ray_matrix(lens, wavelength_m)
+            return ray_matrix(lens, wavelength_m, self.calibration.pupil_lens_shift_mm / 1000)
         error = self.calibration.focal_length_percent[DEFOCUS_LENSES.index(lens)] / 100
         shift = self.calibration.detector_shift_mm / 1000
         return ray_matrix(lens, wavelength_m, shift, error)
 
-    def _build(self, lens: str, oversample: int, mean_only: bool = False) -> list[tuple]:
+    def _build(self, lens: str, curvature: bool = False) -> list[tuple]:
         # The pupil image has barely propagated, so its fringes do not depend on wavelength.
-        if mean_only or lens == "PUPIL":
+        if curvature or lens == "PUPIL":
             bands = [(MEAN_WAVELENGTH_M, 1.0)]
         else:
             bands = list(zip(WAVELENGTHS_M, WAVELENGTH_WEIGHTS, strict=True))
+        oversample = _CURVATURE_OVERSAMPLE[lens] if curvature else OVERSAMPLE
         is_pupil = lens == "PUPIL"
         centers = self._pupil_offset if is_pupil else (0.0, 0.0)
         error = self._pupil_magnification_error if is_pupil else 0.0
         built = []
         for wavelength_m, weight in bands:
             matrix = self._ray_matrix(lens, wavelength_m)
-            rows, columns = (
-                lens_weights(
-                    matrix, self.pupil_m, FIT_PX[lens], oversample, wavelength_m, center, error
-                )
-                for center in centers
-            )
-            built.append((wavelength_m, float(weight), rows, columns))
+            settings = (self.pupil_m, FIT_PX[lens], oversample, wavelength_m, centers, error)
+            strength = self.calibration.pupil_lens_aberration if is_pupil else 0.0
+            if strength:
+                offset_m = [
+                    x * self._beam_radius_m for x in self.calibration.pupil_lens_offset
+                ]
+                layer = lens_layer(matrix, lens_phase(lens), strength, offset_m, *settings)
+            else:
+                layer = ideal_lens_layer(matrix, *settings)
+            built.append((wavelength_m, float(weight), layer))
         return built
 
     def with_calibration(self, calibration: CgiCalibration) -> CgiNetwork:
@@ -243,16 +259,14 @@ class CgiNetwork:
 
         weights = self._curvature_weights if curvature else self._weights
         paths = []
-        for wavelength_m, weight, rows, columns in weights[lens]:
+        for wavelength_m, weight, layer in weights[lens]:
             wavenumber = 2 * np.pi * NM / wavelength_m
             phasor, lever, amplitude = _field_terms(state, self.aperture, wavenumber)
             if tilt_nm is not None:
                 phasor = phasor * _unit_phasor(np.float32(wavenumber) * tilt_nm)
             pupil = phasor * amplitude
-            focal = rows @ pupil @ columns.T
-            paths.append(
-                LightPath(pupil, phasor, lever, focal, rows, columns, wavenumber, weight)
-            )
+            focal = layer.forward(pupil)
+            paths.append(LightPath(pupil, phasor, lever, focal, layer, wavenumber, weight))
         return paths
 
     def response(self, lens: str, jitter_px2: float, curvature: bool = False) -> np.ndarray:
@@ -310,7 +324,7 @@ def push_forward(
     """
     d_intensity = 0.0
     for p, change in zip(paths, changes, strict=True):
-        d_focal = p.rows @ change @ p.columns.T
+        d_focal = p.layer.forward(change)
         product = p.focal.real * d_focal.real + p.focal.imag * d_focal.imag
         d_intensity = d_intensity + np.float32(2 * p.weight) * product
     return response @ d_intensity @ response.T
@@ -318,7 +332,7 @@ def push_forward(
 
 def pull_back(
     paths: list[LightPath], response: np.ndarray, image: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Adjoint of `push_forward`: carry an image residual back to the pupil.
 
     Parameters
@@ -330,16 +344,20 @@ def pull_back(
     -------
     wavefront, amplitude : ndarray
         The matching arguments of `LightPath.field_change`.
+    phase : ndarray
+        The matching argument of `LightPath.phase_change`.
     """
     samples = response.T @ image @ response
-    wavefront, amplitude = 0.0, 0.0
+    wavefront, amplitude, phase = 0.0, 0.0, 0.0
     for p in paths:
-        at_pupil = p.rows.conj().T @ (p.focal * samples) @ p.columns.conj()
+        at_pupil = p.layer.adjoint(p.focal * samples)
         product = p.phasor.conj() * at_pupil
         factor = np.float32(2 * p.weight)
-        wavefront = wavefront + factor * np.float32(p.wavenumber) * p.lever * product.imag
+        per_nm = np.float32(2 * p.weight * p.wavenumber)
+        wavefront = wavefront + per_nm * p.lever * product.imag
         amplitude = amplitude + factor * product.real
-    return wavefront, amplitude
+        phase = phase + per_nm * (p.field.conj() * at_pupil).imag
+    return wavefront, amplitude, phase
 
 
 def _point_sampled_response(n_detector: int, variance_px2: float) -> np.ndarray:

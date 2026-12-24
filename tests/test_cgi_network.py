@@ -3,20 +3,26 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from wavefront_cortex.cgi import CgiNetwork, PupilField, StarImage
-from wavefront_cortex.cgi.aperture import trace_aperture
+from wavefront_cortex.cgi import (
+    CgiCalibration,
+    CgiNetwork,
+    PupilField,
+    StarImage,
+    trace_aperture,
+)
+from wavefront_cortex.cgi.aberration import PupilMap
 from wavefront_cortex.cgi.data import FIT_PX, READ_NOISE_E
 from wavefront_cortex.cgi.instrument import LENSES
 from wavefront_cortex.cgi.network import pull_back, push_forward
 
 
-def _pupil_image(radius_px=149.5, center=(0.4, -0.7)):
+def _pupil_image(radius_px=149.5, center=(0.4, -0.7), inner=0.3):
     """A ring with one strut, blurred by the size of a pixel."""
     size = FIT_PX["PUPIL"]
     fine = (np.arange(4 * size) + 0.5) / 4 - size / 2
     rows, columns = np.meshgrid(fine - center[0], fine - center[1], indexing="ij")
     distance = np.hypot(rows, columns) / radius_px
-    is_open = (distance < 1) & (distance > 0.3) & ~((np.abs(rows) < 4) & (columns > 0))
+    is_open = (distance < 1) & (distance > inner) & ~((np.abs(rows) < 4) & (columns > 0))
     electrons = 13000 * is_open.reshape(size, 4, size, 4).mean(axis=(1, 3))
     variance = electrons + READ_NOISE_E**2
     return StarImage(
@@ -31,7 +37,7 @@ def pupil_image():
 
 @pytest.fixture(scope="module")
 def aperture(pupil_image):
-    return trace_aperture(pupil_image)
+    return trace_aperture(pupil_image, calibration=CgiCalibration.ideal())
 
 
 @pytest.fixture(scope="module")
@@ -63,6 +69,22 @@ def test_aperture_is_traced_on_the_pupil_image(aperture):
     assert not aperture.is_open[(np.abs(rows) < 0.01) & (columns > 0)].any()
 
 
+def test_tracing_undoes_the_distortion_of_the_pupil_lens():
+    # A centered lens images circles as circles, but not in proportion to their size.
+    edges = [float(PupilMap().position(0.0, radius)[1]) for radius in (0.6, 1.0)]
+    image = _pupil_image(center=(0.0, 0.0), inner=edges[0] / edges[1])
+    centered = replace(CgiCalibration(), pupil_lens_offset=(0.0, 0.0))
+    inner = []
+    for calibration in (centered, CgiCalibration.ideal()):
+        aperture = trace_aperture(image, calibration=calibration)
+        rows, columns = np.meshgrid(aperture.radii, aperture.radii, indexing="ij")
+        # Measure the hole from its area, on the side without a strut.
+        inside = (np.hypot(rows, columns) < 0.8) & (columns < 0)
+        inner.append(0.8 * np.sqrt(1 - aperture.transmission[inside].mean()))
+    assert inner[0] == pytest.approx(0.6, abs=0.003)
+    assert inner[0] - inner[1] == pytest.approx(0.6 - edges[0] / edges[1], abs=3e-4)
+
+
 @pytest.mark.parametrize("lens", LENSES)
 def test_backward_pass_is_adjoint(cgi_network, state, rng, lens):
     paths = cgi_network.paths(lens, state)
@@ -70,9 +92,12 @@ def test_backward_pass_is_adjoint(cgi_network, state, rng, lens):
     change = rng.normal(size=(2, *state.amplitude.shape)).astype("f4")
     image = rng.normal(size=(FIT_PX[lens], FIT_PX[lens])).astype("f4")
     pushed = push_forward(paths, response, [p.field_change(*change) for p in paths])
-    pulled = pull_back(paths, response, image)
-    expected = sum(np.vdot(c, p) for c, p in zip(change, pulled, strict=True))
+    *maps, phase = pull_back(paths, response, image)
+    expected = sum(np.vdot(c, p) for c, p in zip(change, maps, strict=True))
     assert np.vdot(pushed, image) == pytest.approx(expected, rel=1e-4)
+
+    pushed = push_forward(paths, response, [p.phase_change(change[0]) for p in paths])
+    assert np.vdot(pushed, image) == pytest.approx(np.vdot(change[0], phase), rel=1e-4)
 
 
 @pytest.mark.parametrize("lens", ["PUPIL", "DEFOCUS2"])

@@ -5,14 +5,25 @@ copy of itself that has traveled a distance B/A in free space. That step separat
 matrix per image axis, and each matrix element is a difference of two Fresnel integrals. The
 same formula therefore covers the pupil image, which has barely propagated, and the strongly
 defocused star images.
+
+The pupil lens also has spherical aberration. Its light takes one step to the lens and another
+to the detector, with the phase of the aberration in between.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.special import erf, fresnel
 
-from .instrument import PIXEL_PITCH_M
+from .aberration import LensPhase
+from .instrument import PIXEL_PITCH_M, PUPIL_DIAMETER_M
+
+LENS_RADIUS_M = 2.7 * PUPIL_DIAMETER_M / 2
+"""Light farther from the axis of the lens is ignored. It hardly reaches the images."""
+
+_TAPER_M = 0.25 * PUPIL_DIAMETER_M / 2
 
 
 def fresnel_weights(
@@ -102,6 +113,133 @@ def lens_weights(
     )
     norm = step * np.sqrt(PIXEL_PITCH_M / oversample / abs(magnification) / step)
     return (weights * norm).astype(np.complex64)
+
+
+@dataclass(frozen=True)
+class LensLayer:
+    """Weights that carry a field through a lens with spherical aberration.
+
+    Attributes
+    ----------
+    onto_lens : ndarray of complex64, shape (n_lens, n_pupil)
+        From the pupil to a plane near the lens, along either axis.
+    screen : ndarray of complex64, shape (n_lens, n_lens)
+        Phase of the aberration, and a smooth edge.
+    rows, columns : ndarray of complex64, shape (n_samples, n_lens)
+        From that plane to the detector.
+    """
+
+    onto_lens: np.ndarray
+    screen: np.ndarray
+    rows: np.ndarray
+    columns: np.ndarray
+
+    def forward(self, pupil: np.ndarray) -> np.ndarray:
+        """Carry a field from the pupil to the detector."""
+        at_lens = self.onto_lens @ pupil @ self.onto_lens.T
+        return self.rows @ (self.screen * at_lens) @ self.columns.T
+
+    def adjoint(self, focal: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `forward`."""
+        at_lens = self.rows.conj().T @ focal @ self.columns.conj()
+        return self.onto_lens.conj().T @ (self.screen.conj() * at_lens) @ self.onto_lens.conj()
+
+
+@dataclass(frozen=True)
+class IdealLensLayer:
+    """Weights that carry a field through an ideal lens.
+
+    Attributes
+    ----------
+    rows, columns : ndarray of complex64, shape (n_samples, n_pupil)
+        From the pupil to the detector.
+    """
+
+    rows: np.ndarray
+    columns: np.ndarray
+
+    def forward(self, pupil: np.ndarray) -> np.ndarray:
+        """Carry a field from the pupil to the detector."""
+        return self.rows @ pupil @ self.columns.T
+
+    def adjoint(self, focal: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `forward`."""
+        return self.rows.conj().T @ focal @ self.columns.conj()
+
+
+def ideal_lens_layer(
+    matrix: np.ndarray,
+    pupil_m: np.ndarray,
+    n_detector: int,
+    oversample: int,
+    wavelength_m: float,
+    centers_px: tuple[float, float] = (0.0, 0.0),
+    magnification_error: float = 0.0,
+) -> IdealLensLayer:
+    """Compute the weights of a lens that its ray matrix describes completely.
+
+    The parameters are those of `lens_weights`, with one center for each axis.
+    """
+    settings = (pupil_m, n_detector, oversample, wavelength_m)
+    rows, columns = (
+        lens_weights(matrix, *settings, center, magnification_error) for center in centers_px
+    )
+    return IdealLensLayer(rows, columns)
+
+
+def lens_layer(
+    matrix: np.ndarray,
+    phase: LensPhase,
+    strength: float,
+    offset_m: tuple[float, float],
+    pupil_m: np.ndarray,
+    n_detector: int,
+    oversample: int,
+    wavelength_m: float,
+    centers_px: tuple[float, float] = (0.0, 0.0),
+    magnification_error: float = 0.0,
+) -> LensLayer:
+    """Compute the weights of a lens with spherical aberration.
+
+    Parameters
+    ----------
+    matrix : ndarray
+        Ray matrix of the ideal lens.
+    phase : LensPhase
+        From `wavefront_cortex.cgi.aberration.lens_phase`.
+    strength : float
+        Factor for the phase.
+    offset_m : tuple of float
+        Row and column of the lens's axis, relative to the middle of the pupil grid.
+    pupil_m, n_detector, oversample, wavelength_m, magnification_error
+        As for `lens_weights`.
+    centers_px : tuple of float
+        Position of the optical axis on the detector for each axis, as for `lens_weights`.
+
+    Returns
+    -------
+    LensLayer
+    """
+    step = pupil_m[1] - pupil_m[0]
+    n_half = int((LENS_RADIUS_M + _TAPER_M) / step) + 1
+    lens_m = (np.arange(2 * n_half) - n_half + 0.5) * step
+    onto_lens = fresnel_weights(lens_m, pupil_m, phase.plane_m, wavelength_m, 0.5 / step)
+
+    rows, columns = lens_m - offset_m[0], lens_m - offset_m[1]
+    path = strength * np.interp(np.hypot(rows[:, None], columns), phase.height_m, phase.path_m)
+    edge = (np.hypot(lens_m[:, None], lens_m) - LENS_RADIUS_M) / _TAPER_M
+    taper = (1 + np.cos(np.pi * np.clip(edge, 0, 1))) / 2
+
+    onward = matrix @ np.array([[1.0, -phase.plane_m], [0.0, 1.0]])
+    rest = ideal_lens_layer(
+        onward, lens_m, n_detector, oversample, wavelength_m, centers_px, magnification_error
+    )
+    return LensLayer(
+        onto_lens=(onto_lens * step).astype(np.complex64),
+        screen=(taper * np.exp(2j * np.pi * path / wavelength_m)).astype(np.complex64),
+        rows=rest.rows,
+        columns=rest.columns,
+    )
 
 
 def pixel_response(n_detector: int, oversample: int, variance_px2: float) -> np.ndarray:

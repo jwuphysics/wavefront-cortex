@@ -74,26 +74,26 @@ class InstrumentTerm:
         Expected size of the term.
     step : float
         Step for its numerical derivative.
-    lens : int, optional
-        Position in the attribute, for terms with one value per lens.
+    index : int, optional
+        Position in the attribute, if that holds several values.
     """
 
     name: str
     tolerance: float
     step: float
-    lens: int | None = None
+    index: int | None = None
 
     def value(self, calibration: CgiCalibration) -> float:
         """Read the term from a calibration."""
         value = getattr(calibration, self.name)
-        return float(value if self.lens is None else value[self.lens])
+        return float(value if self.index is None else value[self.index])
 
     def changed(self, calibration: CgiCalibration, change: float) -> CgiCalibration:
         """Return a calibration with the term changed."""
         value = self.value(calibration) + float(change)
-        if self.lens is not None:
+        if self.index is not None:
             values = list(getattr(calibration, self.name))
-            values[self.lens] = value
+            values[self.index] = value
             value = tuple(values)
         return replace(calibration, **{self.name: value})
 
@@ -123,79 +123,72 @@ class LinearProblem:
     ):
         self.fit, self.smoothing, self.terms = fit, smoothing, terms
         network, state = fit.network, fit.field
-        self.exact, self.fast, self.residuals, self.scales = [], [], [], []
-        models = []
-        for image in fit.images:
-            for operators, is_fast in ((self.exact, False), (self.fast, True)):
-                paths = network.paths(image.lens, state, is_fast)
-                operators.append(
-                    (paths, network.response(image.lens, state.jitter_px2, is_fast))
-                )
-            model = expose(*self.exact[-1])
+        self.exact, models = fit.operators(), fit.models()
+        self.fast = [
+            (
+                network.paths(image.lens, state, curvature=True),
+                network.response(image.lens, state.jitter_px2, curvature=True),
+            )
+            for image in fit.images
+        ]
+        self.residuals, self.scales = [], []
+        for image, model in zip(fit.images, models, strict=True):
             flux, residual = fit_flux(image, model)
-            models.append(model)
             self.residuals.append(residual)
             self.scales.append(np.float32(flux) * image.inverse_error)
-        data = self._pull_back(self.exact, self.residuals)
+        *data, phase_gradients = self._pull_back(self.exact, self.residuals)
         penalty = self._penalty((state.wavefront_nm, state.amplitude))
         self.gradient = [d - p for d, p in zip(data, penalty, strict=True)]
 
-        self.labels, exact_columns, self.columns = [], [], []
-        self._add_flux_columns(models, exact_columns)
-        self._add_turn_columns(exact_columns, solve_low_orders)
-        self._add_difference_columns(exact_columns)
-        self._eliminate(exact_columns)
+        self.labels, self.columns, self.small_gradient = [], [], []
+        self._add_flux_columns(models)
+        self._add_turn_columns(phase_gradients, solve_low_orders)
+        self._add_difference_columns()
+        self._eliminate()
 
     # ------------------------------------------------------ small parameters
 
-    def _add_flux_columns(self, models, exact_columns) -> None:
+    def _add(self, label: tuple, column: list, gradient: float) -> None:
+        self.labels.append(label)
+        self.columns.append(column)
+        self.small_gradient.append(gradient)
+
+    def _add_flux_columns(self, models) -> None:
         for index, (image, model) in enumerate(zip(self.fit.images, models, strict=True)):
             column = self._only(index, model * image.inverse_error)
-            self.labels.append(("flux", index))
-            exact_columns.append(column)
-            self.columns.append(column)
+            self._add(("flux", index), column, _dot(column, self.residuals))
 
-    def _add_turn_columns(self, exact_columns, solve_low_orders) -> None:
+    def _add_turn_columns(self, phase_gradients, solve_low_orders) -> None:
         """Add parameters that change the phase: the star's position and smooth shapes."""
-        network, n_images = self.fit.network, len(self.fit.images)
+        network = self.fit.network
 
-        def turn(operators, index, phase_nm):
-            paths, response = operators[index]
+        def turn(index, phase_nm):
+            paths, response = self.fast[index]
             changes = [p.phase_change(phase_nm) for p in paths]
             return self.scales[index] * push_forward(paths, response, changes)
 
         for index, image in enumerate(self.fit.images[1:], start=1):
             tilt = np.float32(network.tilt_nm(image.lens))
             for axis, radii in enumerate((network.row_radii, network.column_radii)):
-                self.labels.append(("star", index - 1, axis))
-                for target, operators in (
-                    (exact_columns, self.exact),
-                    (self.columns, self.fast),
-                ):
-                    target.append(self._only(index, turn(operators, index, tilt * radii)))
+                column = self._only(index, turn(index, tilt * radii))
+                gradient = float(np.vdot(tilt * radii, phase_gradients[index]))
+                self._add(("star", index - 1, axis), column, gradient)
         if solve_low_orders:
+            total = sum(phase_gradients)
             for number, shape in enumerate(self.fit.low_orders):
-                self.labels.append(("shape", number))
-                for target, operators in (
-                    (exact_columns, self.exact),
-                    (self.columns, self.fast),
-                ):
-                    target.append([turn(operators, i, shape) for i in range(n_images)])
+                column = [turn(index, shape) for index in range(len(self.fit.images))]
+                self._add(("shape", number), column, float(np.vdot(shape, total)))
 
-    def _add_difference_columns(self, exact_columns) -> None:
+    def _add_difference_columns(self) -> None:
         """Add parameters whose derivatives are numerical: jitter and instrument terms."""
         network, state = self.fit.network, self.fit.field
         jitter = state.jitter_px2
-        self.labels.append(("jitter",))
-        self.labels.extend(("instrument", number) for number in range(len(self.terms)))
         others = [
             network.with_calibration(term.changed(network.calibration, term.step))
             for term in self.terms
         ]
-        for target, operators, is_fast in (
-            (exact_columns, self.exact, False),
-            (self.columns, self.fast, True),
-        ):
+
+        def differences(operators, is_fast):
             blurred, altered = [], [[] for _ in self.terms]
             for index, image in enumerate(self.fit.images):
                 paths, base = operators[index][0], expose(*operators[index])
@@ -208,11 +201,16 @@ class LinearProblem:
                         other.response(lens, jitter, is_fast),
                     )
                     column.append(scale * (model - base) / term.step)
-            target.extend([blurred, *altered])
+            return [blurred, *altered]
 
-    def _eliminate(self, exact_columns) -> None:
+        labels = [("jitter",), *(("instrument", number) for number in range(len(self.terms)))]
+        exact, fast = differences(self.exact, False), differences(self.fast, True)
+        for label, exact_column, column in zip(labels, exact, fast, strict=True):
+            self._add(label, column, _dot(exact_column, self.residuals))
+
+    def _eliminate(self) -> None:
         n_small = len(self.columns)
-        self.small_gradient = np.array([_dot(c, self.residuals) for c in exact_columns])
+        self.small_gradient = np.array(self.small_gradient)
         curvature = np.zeros((n_small, n_small))
         for i in range(n_small):
             for j in range(i, n_small):
@@ -242,20 +240,21 @@ class LinearProblem:
             Changes of the small parameters, in the order of ``labels``.
         """
         coupled = self._combine(self.small_inverse @ self.small_gradient)
-        shared = self._pull_back(self.fast, coupled)
+        *shared, _ = self._pull_back(self.fast, coupled)
         reduced = [g - s for g, s in zip(self.gradient, shared, strict=True)]
 
         def curvature(maps):
             images = self._push(maps)
             overlap = self.small_inverse @ np.array([_dot(c, images) for c in self.columns])
             remaining = [i - c for i, c in zip(images, self._combine(overlap), strict=True)]
-            data = self._pull_back(self.fast, remaining)
+            *data, _ = self._pull_back(self.fast, remaining)
             return [d + p for d, p in zip(data, self._penalty(maps), strict=True)]
 
         maps = _conjugate_gradients(
             curvature, reduced, _Preconditioner(self.fit, self.smoothing), n_steps
         )
-        overlap = np.array([_dot(c, self._push(maps)) for c in self.columns])
+        images = self._push(maps)
+        overlap = np.array([_dot(c, images) for c in self.columns])
         return maps, self.small_inverse @ (self.small_gradient - overlap)
 
     def slope(self, maps, small) -> float:
@@ -266,8 +265,8 @@ class LinearProblem:
         """Chi-squared plus penalties, from the full model and the fit's current values."""
         network, state = self.fit.network, self.fit.field
         total = 0.0
-        for image in self.fit.images:
-            _, residual = fit_flux(image, network.predict(image.lens, state))
+        for image, model in zip(self.fit.images, self.fit.models(), strict=True):
+            _, residual = fit_flux(image, model)
             total += float(np.vdot(residual, residual))
         for term in self.terms:
             total += (term.value(network.calibration) / term.tolerance) ** 2
@@ -318,12 +317,14 @@ class LinearProblem:
                     total[index] += np.float32(coefficient) * values
         return total
 
-    def _pull_back(self, operators, images) -> list[np.ndarray]:
-        wavefront, amplitude = 0.0, 0.0
+    def _pull_back(self, operators, images) -> tuple[np.ndarray, np.ndarray, list]:
+        """Carry images back to the pupil, summed for the maps and one by one for the phase."""
+        wavefront, amplitude, phases = 0.0, 0.0, []
         for operator, scale, image in zip(operators, self.scales, images, strict=True):
             part = pull_back(*operator, scale * image)
             wavefront, amplitude = wavefront + part[0], amplitude + part[1]
-        return [wavefront * self.fit.is_fitted, amplitude * self.fit.is_fitted]
+            phases.append(part[2])
+        return wavefront * self.fit.is_fitted, amplitude * self.fit.is_fitted, phases
 
 
 class _Preconditioner:

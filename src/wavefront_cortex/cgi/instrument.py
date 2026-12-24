@@ -116,6 +116,7 @@ def ray_matrix(
     wavelength_m: float = MEAN_WAVELENGTH_M,
     detector_shift_m: float = 0.0,
     focal_length_error: float = 0.0,
+    air_gap_change_m: float = 0.0,
 ) -> np.ndarray:
     """Ray-transfer matrix from the last pupil to the detector.
 
@@ -129,6 +130,8 @@ def ray_matrix(
         Extra distance between the lens and the detector.
     focal_length_error : float
         Fractional change in the focal length of a defocus lens.
+    air_gap_change_m : float
+        Extra air between the two elements of the pupil or the imaging lens.
 
     Returns
     -------
@@ -151,7 +154,7 @@ def ray_matrix(
     return (
         _space(to_detector - back_b)
         @ _thin_lens(focal_b)
-        @ _space(gap - back_a + front_b)
+        @ _space(gap + air_gap_change_m - back_a + front_b)
         @ _thin_lens(focal_a)
         @ _space(to_lens + front_a)
     )

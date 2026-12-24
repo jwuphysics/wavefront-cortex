@@ -5,6 +5,9 @@ retrieved map tests its scale, which the calibration took from the optical presc
 pokes of DM2 also leave marks on the raw pupil image, because DM2 is not at a pupil. Their
 spacing needs no model at all. To compare both, the map is projected onto the detector with the
 distortion of the pupil lens.
+
+The pupil image has shrunk since the ground tests. The script compares this change with the one
+that follows from the calibrated distance of the pupil lens.
 """
 
 import argparse
@@ -19,6 +22,7 @@ from scipy.optimize import least_squares
 from wavefront_cortex.cgi import CgiCalibration, read_state
 from wavefront_cortex.cgi.aberration import PupilMap
 from wavefront_cortex.cgi.aperture import grid_radii
+from wavefront_cortex.cgi.instrument import ray_matrix
 from wavefront_cortex.cgi.maps import remove_pointing
 
 VISITS = Path(__file__).with_name("visits.ecsv")
@@ -26,6 +30,10 @@ VISITS = Path(__file__).with_name("visits.ecsv")
 # Actuator spacing on EXCAM from ground tests (roman_preflight_proper), rows then columns.
 GROUND_PITCH_PX = {"DM1": (6.3394, 6.4362), "DM2": (6.3350, 6.4309)}
 STATE_OF_MIRROR = {"DM1": 0, "DM2": 2}
+
+# Changes to the prescription that JPL's phase retrieval needed in the same ground tests (Marx
+# and Shi 2024).
+GROUND_CHANGES = {"detector_shift_m": -1e-3, "air_gap_change_m": 0.02e-3}
 
 # Height of the surface around one poked actuator, measured on the ground. It is close to the
 # product of this profile along rows and columns. The spacing is 2/13 of an actuator.
@@ -194,6 +202,12 @@ def fit_actuators(change_nm, region, positions, pitch, spots, stride: int = 4) -
     }
 
 
+def scale_from_distances() -> float:
+    """Size of the pupil image in flight relative to the ground, from the distances alone."""
+    flight = {"detector_shift_m": CgiCalibration().pupil_lens_shift_mm / 1000}
+    return ray_matrix("PUPIL", **flight)[0, 0] / ray_matrix("PUPIL", **GROUND_CHANGES)[0, 0]
+
+
 def main() -> None:
     """Fit the poke grids of every visit and compare their spacing."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -260,7 +274,10 @@ def main() -> None:
         raw = np.mean(ruler, axis=0) / GROUND_PITCH_PX["DM2"]
         print(f"raw pupil images:     {raw[0]:.4f} {raw[1]:.4f} of the ground spacing")
     names = ("visit", "mirror", "source", "ratio_rows", "ratio_columns")
-    Table(rows=rows, names=names).write(args.output, overwrite=True)
+    table = Table(rows=rows, names=names)
+    table.meta["from_distances"] = round(float(scale_from_distances()), 4)
+    table.write(args.output, overwrite=True)
+    print(f"from the distances:   {table.meta['from_distances']:.4f} of the ground spacing")
     mean, scatter = np.mean(ratios, axis=0), np.std(ratios, axis=0)
     print(
         f"retrieved wavefronts: {mean[0]:.4f} {mean[1]:.4f} of the ground spacing, "

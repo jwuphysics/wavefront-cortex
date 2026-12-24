@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from wavefront_cortex.cgi import CgiCalibration
 from wavefront_cortex.cgi.instrument import (
     LENSES,
     MEAN_WAVELENGTH_M,
@@ -36,6 +37,17 @@ def test_imaging_lens_puts_the_star_in_focus():
     a, b = ray_matrix("IMAGING")[0]
     assert abs(a) < 0.01
     assert b == pytest.approx(0.26, abs=0.005)
+
+
+def test_wider_air_gap_explains_the_two_detector_shifts():
+    # All lenses should be as far from the detector as the defocus lenses. With 0.03 mm more
+    # air inside, the pupil lens then images as it does with its own calibrated shift.
+    calibration = CgiCalibration()
+    alone = ray_matrix("PUPIL", detector_shift_m=calibration.pupil_lens_shift_mm / 1000)[0]
+    shared = {"detector_shift_m": calibration.detector_shift_mm / 1000}
+    with_gap = ray_matrix("PUPIL", air_gap_change_m=0.027e-3, **shared)[0]
+    assert with_gap[1] / with_gap[0] == pytest.approx(alone[1] / alone[0], rel=0.01)
+    assert with_gap[0] == pytest.approx(alone[0], rel=2e-3)
 
 
 @pytest.mark.parametrize("lens", LENSES)

@@ -9,8 +9,10 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
-from . import __version__
+from . import __version__, cgi
 from .calibration import Calibration
+from .cgi.instrument import LENSES
+from .cgi.solver import remove_pointing
 from .data import WeakLensPair, fetch_strip, read_pair
 from .instrument import PUPIL_DIAMETER_M
 from .network import WeakLensNetwork
@@ -76,6 +78,31 @@ def _fetch(args: argparse.Namespace) -> None:
         print(fetch_strip(exposure, args.detector, args.directory))
 
 
+def _fetch_cgi(args: argparse.Namespace) -> None:
+    for visit in args.visits:
+        print(cgi.fetch_visit(visit, args.directory))
+
+
+def _retrieve_cgi(args: argparse.Namespace) -> None:
+    if Path(args.output).exists() and not args.overwrite:
+        raise SystemExit(f"{args.output} exists; add --overwrite to replace it")
+    unpoked = cgi.find_unpoked_state(args.file)
+    state = unpoked if args.state is None else args.state
+    images = cgi.read_state(args.file, state)
+    # Pokes leave marks on the pupil image, so trace the aperture without them.
+    aperture = cgi.trace_aperture(cgi.read_state(args.file, unpoked)[0])
+    result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images[0]))
+    header = {"DATE-OBS": images[1].date, "STATE": state}
+    cgi.write_field(args.output, result.field, aperture, result.chi2, **header)
+
+    region = aperture.interior
+    wavefront = remove_pointing(result.field.wavefront_nm, aperture.radii, region)
+    values = ", ".join(f"{x} {y:.2f}" for x, y in zip(LENSES, result.chi2, strict=True))
+    print(f"chi2: {values}")
+    print(f"wavefront error: {wavefront[region].std():.1f} nm RMS without tilt and focus")
+    print(f"saved {args.output}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run the ``wavefront-cortex`` command."""
     parser = argparse.ArgumentParser(prog="wavefront-cortex", description=__doc__)
@@ -101,6 +128,20 @@ def main(argv: list[str] | None = None) -> None:
     )
     measure.add_argument("--overwrite", action="store_true")
     measure.set_defaults(run=_retrieve)
+
+    fetch = commands.add_parser("fetch-cgi", help="download a Roman CGI visit")
+    fetch.add_argument("visits", nargs="+", help="e.g. 0116101005001001001")
+    fetch.add_argument("--directory", default="data")
+    fetch.set_defaults(run=_fetch_cgi)
+
+    measure = commands.add_parser("retrieve-cgi", help="measure CGI's pupil field")
+    measure.add_argument("file", help="file from fetch-cgi")
+    measure.add_argument(
+        "--state", type=int, help="mirror state in the visit (default: the one without pokes)"
+    )
+    measure.add_argument("-o", "--output", default="field.fits")
+    measure.add_argument("--overwrite", action="store_true")
+    measure.set_defaults(run=_retrieve_cgi)
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)

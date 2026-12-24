@@ -1,4 +1,7 @@
-"""Measure JWST's wavefront with a network whose weights come from the optics."""
+"""Measure JWST's wavefront with a network whose weights come from the optics.
+
+The subpackage `wavefront_cortex.cgi` does the same for the Roman Coronagraph Instrument.
+"""
 
 from .calibration import Calibration
 from .data import WeakLensPair, fetch_strip, find_pairs, read_pair

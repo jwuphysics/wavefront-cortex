@@ -93,6 +93,7 @@ Then run these from the top of the repository. The observations are listed in
 | `starts.py` | Search for a tilted segment |
 | `data.py` | Archive search, partial downloads, and reading pairs |
 | `maps.py` | Comparison of wavefront maps |
+| `cgi/` | The same for the Roman Coronagraph Instrument, described in [cgi.md](cgi.md) |
 
 The note's source is in `docs/technote`. Its figures come from `figures/loop.tex` and
 `figures/make_figures.py`.

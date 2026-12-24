@@ -43,31 +43,32 @@ scales up to 23 cycles per pupil.
 
 | Scales (cycles per pupil) | Random error of one visit | Simulated, ideal lenses | Simulated, lens errors from ground tests |
 |---|---|---|---|
-| Below 23 | 0.40 | 0.47 | 4.5 |
-| Below 60 | 1.3 | 1.2 | 5.1 |
-| All | 4.1 | 3.3 | 6.4 |
+| Below 23 | 0.37 | 0.48 | 4.5 |
+| Below 60 | 1.2 | 1.3 | 5.1 |
+| All | 3.4 | 3.4 | 6.5 |
 
 Mean contrast between 3 and 9 λ/D:
 
 | | |
 |---|---|
-| Speckles before the mirrors correct them | 1.5 × 10⁻⁵ |
-| Speckles from the random error of one visit | 2.9 × 10⁻⁸ |
+| Speckles before the mirrors correct them | 1.4 × 10⁻⁵ |
+| Speckles from the random error of one visit | 2.3 × 10⁻⁸ |
 | Dark hole measured on β Carinae (Program 1118) | 3.7 × 10⁻⁸ |
 
-In 28 held-out mirror states, the mean χ² per pixel is 3.71 for the fitted exposures and 2.74 for
+In 28 held-out mirror states, the mean χ² per pixel is 2.81 for the fitted exposures and 2.30 for
 exposures that were left out. Simulated images give 1.16 for a new exposure with ideal lenses, and
-1.61 with the lens errors.
+1.62 with the lens errors.
 
 ## Limitations
 
 - The absolute wavefront is less certain than its changes, because errors that the lenses share
   look like errors of the telescope.
 - χ² for new exposures is higher in flight than in simulations with realistic lens errors. We have
-  not found the cause. Adding spherical aberration of the lenses, or fitting a wavefront map for
-  each lens, did not remove the difference.
+  not found the cause. The residuals are alike in all visits and move with the star's image, unlike
+  errors of the detector or of a lens.
 - The fits place light in the shadows of the secondary mirror and its supports. The pupil images show
-  that this light is not real. It stands in for errors of the individual lenses.
+  that this light is not real. It stands in for effects that the model lacks, such as errors of the
+  individual lenses.
 - Tilt is degenerate with pointing, and focus nearly so with the distance to the detector.
   `wavefront_cortex.cgi.solver.remove_pointing` removes both before maps are compared.
 - The images carry little information beyond about 80 cycles per pupil, where the smoothness prior
@@ -77,18 +78,20 @@ exposures that were left out. Simulated images give 1.16 for a new exposure with
 
 Install the package as described in [details.md](details.md), then run these from the top of the
 repository. The visits are listed in `scripts/cgi/visits.ecsv`. Scripts with several fits accept
-`--workers 2` to run two at once.
+`--workers 2` to run two at once, and the times below are for that case.
 
 | Script | What it does |
 |---|---|
 | `fetch_visits.py` | Downloads the 15 visits (about 1.2 GB) |
 | `measure_dark.py` | Remakes the shipped dark, which holds the fixed pattern of the detector (340 MB) |
-| `scan_calibration.py` | Finds the two calibrated numbers (about 40 minutes) |
-| `check_prescription.py` | Fits more of the optical prescription, to test it (about 10 minutes) |
-| `evaluate_visits.py` | Retrieves all 30 mirror states, and predicts an exposure that was left out of each (about 80 minutes) |
+| `scan_calibration.py` | Finds the five calibrated numbers (about 35 minutes) |
+| `check_prescription.py` | Fits more of the optical prescription, to test it (about 20 minutes) |
+| `evaluate_visits.py` | Retrieves all 30 mirror states, and predicts an exposure that was left out of each (about 50 minutes) |
 | `compare_visits.py` | Compares visits at each spatial scale |
 | `check_simulations.py` | Retrieves a known field from images made with JPL's diffraction model. Add `--lens-errors` to include the lens errors measured on the ground |
-| `compare_models.py` | Compares three versions of the model on simulations and repeated visits (about 30 minutes) |
+| `compare_models.py` | Compares four versions of the model on simulations and repeated visits (about 15 minutes) |
+| `check_pupil_image.py` | Predicts the pupil image from the defocused images alone, which tests the model of the pupil lens (about 10 minutes) |
+| `check_residual_origin.py` | Tests whether the residuals move with the star, the lenses, or the detector |
 | `check_pokes.py` | Measures the spacing of poked actuators |
 | `check_in_focus.py` | Predicts in-focus star images, which the retrieval does not use |
 | `measure_contrast.py` | Measures contrast against angular separation, from the wavefront and in a dark hole |
@@ -101,6 +104,7 @@ make its figures and collect its numbers from the output of these scripts.
 | Module | Contents |
 |---|---|
 | `instrument.py` | Lens shapes, distances, and filter |
+| `aberration.py` | Spherical aberration of the lenses, from traced rays |
 | `propagation.py` | Closed-form propagation weights and the pixel response |
 | `calibration.py` | Calibrated instrument terms |
 | `aperture.py` | Outline of the telescope aperture, traced on the pupil image |

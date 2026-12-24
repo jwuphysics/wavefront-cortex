@@ -4,19 +4,22 @@ Run this from the directory with the output of the scripts in ``scripts/cgi``.
 """
 
 import argparse
+from dataclasses import fields
 from pathlib import Path
 
 import numpy as np
 from astropy.table import Table
 from astropy.time import Time
 
+from wavefront_cortex.cgi import CgiNetwork, PupilField, StarImage, read_field
 from wavefront_cortex.cgi.data import FIT_PX
-from wavefront_cortex.cgi.instrument import WAVELENGTHS_M
+from wavefront_cortex.cgi.instrument import LENSES
 
 NOTE = Path(__file__).resolve().parents[1]
 VISITS = NOTE.parents[1] / "scripts" / "cgi" / "visits.ecsv"
-N_PUPIL = 352
 LARGE_ERROR_NM = 30.0
+FIELD = "cgi_0116101005001001001_1.fits"
+CALIBRATION_VISIT = "0116101004001001001"
 FIRST_STABLE = 7
 """Position of the visit on October 30, after which the wavefront error stayed near 10 nm."""
 
@@ -42,13 +45,21 @@ def best_value(scan: Table, term: str) -> float:
     return -curve[1] / (2 * curve[0])
 
 
-def count_weights() -> float:
+def count_weights(field: Path) -> float:
     """Independent propagation weights in millions."""
-    total = 0
-    for lens, size in FIT_PX.items():
-        # The star images are centered, so their rows and columns share one matrix.
-        copies = 2 if lens == "PUPIL" else len(WAVELENGTHS_M)
-        total += 2 * size * N_PUPIL * copies
+    _, aperture, _ = read_field(field)
+    size = FIT_PX["PUPIL"]
+    origin = tuple(round(center - size / 2) for center in aperture.center_px)
+    blank = np.ones((size, size))
+    image = StarImage("PUPIL", blank, blank, blank == 0, origin)
+    network, total = CgiNetwork(aperture, image), 0
+    for lens in LENSES:
+        for path in network.paths(lens, PupilField.flat(aperture)):
+            weights = [getattr(path.layer, item.name) for item in fields(path.layer)]
+            total += sum(array.size for array in weights)
+            if lens != "PUPIL":
+                # The star images are centered, so their rows and columns share one matrix.
+                total -= path.layer.columns.size
     return total / 1e6
 
 
@@ -64,6 +75,18 @@ def visit_rows(chi2: Table, wavefronts: Table) -> str:
             f"{fit['chi2']:.2f} & {fit['chi2_left_out']:.2f} & {entry['rms_0_23']:.1f}"
         )
     return " \\\\\n    ".join(rows) + r" \\"
+
+
+def model_row(row) -> str:
+    """One row of the table of models."""
+    # The simulations have an ideal pupil lens, so they say nothing about it.
+    simulated = "-- & --"
+    if row["model"] != "ideal pupil lens":
+        simulated = f"{row['simulated_23']:.1f} & {row['simulated_all']:.1f}"
+    return (
+        f"{str(row['model']).capitalize()} & {simulated} & {row['repeat_23']:.2f} & "
+        f"{row['repeat_all']:.1f} & {row['left_out']:.2f}"
+    )
 
 
 def main() -> None:
@@ -95,12 +118,15 @@ def main() -> None:
     changes = Table.read("changes.ecsv")["change_nm"][FIRST_STABLE:]
     changes = np.delete(changes, np.argmin(changes))
     scan = Table.read("calibration_scan.ecsv")
+    origin = Table.read("residual_origin.ecsv")
+    pupil = Table.read("pupil_image.ecsv")
+    pupil = pupil[(pupil["visit"] != CALIBRATION_VISIT) & (pupil["low"] == 40)]
     speckles, repeat, dark = (
         mean_contrast(contrast, name) for name in ("speckles", "repeat", "dark_hole")
     )
 
     numbers = {
-        "Weights": f"{count_weights():.1f}~million",
+        "Weights": f"{count_weights(args.fields / FIELD):.1f}~million",
         "FirstDate": f"{dates[0].strftime('%Y %B')}~{dates[0].datetime.day}",
         "LastDate": f"{dates[-1].strftime('%B')}~{dates[-1].datetime.day}",
         "RepeatLow": f"{scales.meta['repeat_23']:.2f}",
@@ -126,22 +152,21 @@ def main() -> None:
         "FocusStates": f"{len(focus)}",
         "FocusRetrieved": f"{np.median(focus['retrieved']):.0f}",
         "FocusPerfect": f"{np.median(focus['perfect']):.0f}",
+        "PupilTraced": f"{pupil['calibrated'].mean():.2f}",
+        "PupilIdeal": f"{pupil['ideal'].mean():.2f}",
+        "OriginRatio": f"{origin['ratio'].min():.2f}--{origin['ratio'].max():.2f}",
         "PokeMaps": f"{ratios['wavefront'].mean():.3f}",
         "PokeImages": f"{ratios['pupil image'].mean():.3f}",
         "BestShift": f"${best_value(scan, 'detector_shift_mm'):.1f}$",
+        "BestPupilShift": f"${best_value(scan, 'pupil_lens_shift_mm'):.1f}$",
+        "BestOffset": f"{best_value(scan, 'pupil_lens_offset_column'):.2f}",
         "BestDiffusion": f"{best_value(scan, 'charge_diffusion_px2'):.2f}",
         "ChangeMin": f"{changes.min():.1f}",
         "ChangeMax": f"{changes.max():.1f}",
         "WaveFirst": f"{wavefronts['rms_0_23'][0]:.0f}",
         "WaveLast": f"{wavefronts['rms_0_23'][-1]:.0f}",
         "VisitRows": visit_rows(chi2, wavefronts),
-        "ModelRows": " \\\\\n    ".join(
-            f"{str(row['model']).capitalize()} & {row['simulated_23']:.1f} & "
-            f"{row['simulated_all']:.1f} & {row['repeat_23']:.2f} & "
-            f"{row['repeat_all']:.1f} & {row['left_out']:.2f}"
-            for row in models
-        )
-        + r" \\",
+        "ModelRows": " \\\\\n    ".join(model_row(row) for row in models) + r" \\",
     }
     lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in numbers.items()]
     (NOTE / "numbers.tex").write_text("\n".join(lines) + "\n")

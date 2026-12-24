@@ -53,7 +53,7 @@ def draw_retrieval(directory: Path, fields: Path) -> None:
     images = read_state(directory / f"cgi_{VISIT}.fits", STATE, FITTED_EXPOSURES)
     network = CgiNetwork(aperture, images[0])
 
-    figure = plt.figure(figsize=(7.1, 4.5), layout="constrained")
+    figure = plt.figure(figsize=(7.1, 4.3), layout="constrained")
     top, bottom = figure.subfigures(2, 1, height_ratios=(1.62, 1))
     axes = top.subplots(2, 5, gridspec_kw={"wspace": 0.02, "hspace": 0.02})
     for column, image, index in zip(axes.T, images, range(5), strict=True):
@@ -70,8 +70,15 @@ def draw_retrieval(directory: Path, fields: Path) -> None:
             axis.spines[:].set_visible(False)
     axes[0, 0].set_ylabel("Image")
     axes[1, 0].set_ylabel("Residual")
+    # The bar belongs to the lower row, but it takes room from both, so that they stay aligned.
     bar = top.colorbar(
-        shown, ax=axes[1], label=r"Residual ($\sigma$)", ticks=(-5, 0, 5), aspect=12
+        shown,
+        ax=axes,
+        label=r"Residual ($\sigma$)",
+        ticks=(-5, 0, 5),
+        shrink=0.45,
+        anchor=(0, 0),
+        aspect=12,
     )
     bar.outline.set_visible(False)
 
@@ -120,7 +127,7 @@ def draw_accuracy(scales: Table, simulations: dict[str, Table], contrast: Table)
     left.set(
         xscale="log",
         yscale="log",
-        ylim=(0.015, 30),
+        ylim=(0.008, 30),
         xlabel="Spatial frequency (cycles per pupil)",
         ylabel="RMS in each band (nm)",
     )

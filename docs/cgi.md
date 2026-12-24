@@ -1,0 +1,127 @@
+# Roman Coronagraph Instrument
+
+The subpackage `wavefront_cortex.cgi` measures the wavefront of the Roman Coronagraph Instrument
+(CGI) from its phase-retrieval images. The method and results are described in a
+[note](technote-cgi/main.pdf).
+
+## Try it
+
+```bash
+wavefront-cortex fetch-cgi 0116101005001001001
+wavefront-cortex retrieve-cgi data/cgi_0116101005001001001.fits
+```
+
+The first command reads only the detector rows around the star, about 80 MB. The second takes about
+three minutes on one CPU core. A visit contains up to three states of the deformable mirrors. The
+second command uses the one without test pokes, unless `--state` asks for another.
+
+From Python:
+
+```python
+from wavefront_cortex import cgi
+
+path = cgi.fetch_visit("0116101005001001001")
+images = cgi.read_state(path, cgi.find_unpoked_state(path))
+aperture = cgi.trace_aperture(images[0])
+result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images[0]))
+
+result.field.wavefront_nm  # wavefront error in nanometers
+result.field.complex_field(aperture)  # field at the last pupil
+result.chi2  # one value per lens
+```
+
+`cgi.find_visits("2026-10-01", "2026-12-31")` lists the visits that contain defocused images of a
+star. `cgi.contrast_image` and `cgi.radial_contrast` turn a pupil field into contrast against
+angular separation.
+
+## Results
+
+Errors of the retrieved wavefront in nanometers RMS. The random error comes from two visits half an
+hour apart (Program 1161, pass 4 and Program 1111), as their difference divided by √2. The other
+columns are from images simulated with JPL's diffraction model. The deformable mirrors control
+scales up to 23 cycles per pupil.
+
+| Scales (cycles per pupil) | Random error of one visit | Simulated, ideal lenses | Simulated, lens errors from ground tests |
+|---|---|---|---|
+| Below 23 | 0.37 | 0.48 | 4.5 |
+| Below 60 | 1.2 | 1.3 | 5.1 |
+| All | 3.4 | 3.4 | 6.5 |
+
+Mean contrast between 3 and 9 λ/D:
+
+| | |
+|---|---|
+| Speckles before the mirrors correct them | 1.4 × 10⁻⁵ |
+| Speckles from the random error of one visit | 2.3 × 10⁻⁸ |
+| Dark hole measured on β Carinae (Program 1118) | 3.7 × 10⁻⁸ |
+
+In 28 held-out mirror states, the mean χ² per pixel is 2.81 for the fitted exposures and 2.30 for
+exposures that were left out. Simulated images give 1.16 for a new exposure with ideal lenses, and
+1.62 with the lens errors.
+
+## Limitations
+
+- The absolute wavefront is less certain than its changes, because errors that the lenses share
+  look like errors of the telescope. In simulations, below 3 cycles per pupil, they add 3.2 nm. That is
+  more than the 2.6 nm that we retrieve in flight at those scales.
+- χ² for new exposures is higher in flight than in simulations with realistic lens errors. We have
+  not found the cause. The residuals are alike in all visits and move with the star's image, unlike
+  errors of the detector or of a lens.
+- The fits place light in the shadows of the secondary mirror and its supports. The pupil images show
+  that this light is not real. It stands in for effects that the model lacks, such as errors of the
+  individual lenses.
+- Tilt is degenerate with pointing, and focus nearly so with the distance to the detector.
+  `wavefront_cortex.cgi.maps.remove_pointing` removes both before maps are compared.
+- The images carry little information beyond about 80 cycles per pupil, where the smoothness prior
+  dominates.
+
+## Reproduce the results
+
+Install the package as described in [details.md](details.md), then run the scripts in `scripts/cgi`
+from the top of the repository. The visits are listed beside them, in `visits.ecsv`. Scripts with
+several fits accept `--workers 2` to run two at once, and the times below are for that case.
+
+| Script | What it does |
+|---|---|
+| `fetch_visits.py` | Downloads the 15 visits (about 1.2 GB) |
+| `measure_dark.py` | Remakes the shipped dark, which holds the fixed pattern of the detector (340 MB) |
+| `scan_calibration.py` | Finds the five calibrated numbers (about 35 minutes) |
+| `check_prescription.py` | Fits more of the optical prescription, to test it (about 20 minutes) |
+| `evaluate_visits.py` | Retrieves all 30 mirror states, and predicts an exposure that was left out of each (about 50 minutes) |
+| `compare_visits.py` | Compares visits at each spatial scale |
+| `check_simulations.py` | Retrieves a known field from images made with JPL's diffraction model. Add `--lens-errors` to include the lens errors measured on the ground |
+| `compare_models.py` | Compares four versions of the model on simulations and repeated visits (about 15 minutes) |
+| `check_pupil_image.py` | Predicts the pupil image from the defocused images alone, which tests the model of the pupil lens (about 10 minutes) |
+| `check_residual_origin.py` | Tests whether the residuals move with the star, the lenses, or the detector |
+| `check_pokes.py` | Measures the spacing of poked actuators |
+| `check_in_focus.py` | Predicts in-focus star images, which the retrieval does not use |
+| `measure_contrast.py` | Measures contrast against angular separation, from the wavefront and in a dark hole |
+
+The note's source is in `docs/technote-cgi`. `figures/make_figures.py` and `figures/make_numbers.py`
+make its figures and collect its numbers from the output of these scripts.
+
+## Code layout
+
+| Module | Contents |
+|---|---|
+| `instrument.py` | Lens shapes, distances, and filter |
+| `aberration.py` | Spherical aberration of the lenses, from traced rays |
+| `propagation.py` | Closed-form propagation weights and the pixel response |
+| `calibration.py` | Calibrated instrument terms |
+| `aperture.py` | Outline of the telescope aperture, traced on the pupil image |
+| `network.py` | The layers, with their linearized and adjoint forms |
+| `linear.py` | The linear problem of each iteration |
+| `solver.py` | Field retrieval and the calibration fit |
+| `archive.py` | Archive search and partial downloads |
+| `data.py` | Reduction of raw frames, and reading a mirror state |
+| `contrast.py` | Coronagraphic contrast from a pupil field |
+| `maps.py` | Comparison of maps by spatial frequency |
+| `results.py` | FITS format of a retrieved field |
+
+## Credits
+
+The lens shapes, distances, and measured surface maps come from JPL's public models of CGI
+([Krist et al. 2023](https://doi.org/10.1117/1.JATIS.9.4.045002)). The reduction follows
+[corgidrp](https://github.com/roman-corgi/corgidrp), and the filter curves are from the same
+package. The data are from the commissioning of NASA's Nancy Grace Roman Space Telescope and were
+obtained from the Mikulski Archive for Space Telescopes.

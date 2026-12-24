@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wavefront-cortex"
 version = "0.1.0"
-description = "Measure JWST's wavefront with a network whose weights come from the optics"
+description = "Measure the wavefronts of JWST and the Roman Coronagraph with networks whose weights come from the optics"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -32,10 +32,12 @@ wavefront-cortex = "wavefront_cortex.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-wavefront_cortex = ["data/*.fits"]
+"*" = ["*.fits"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Lets the two instruments have test files with the same names.
+addopts = ["--import-mode=importlib"]
 markers = ["slow: takes more than about ten seconds"]
 
 [tool.ruff]

@@ -37,7 +37,7 @@ The calibrated detector geometry agrees with the published values (SIAF PRDOPSSO
 - The absolute accuracy has not been tested independently. Wavefront maps from observations four
   days apart agree to 3.4 nm RMS.
 - Tilt is degenerate with pointing, and focus with the defocus of the lenses.
-  `wavefront_cortex.maps.remove_alignment` removes both before maps are compared.
+  `wavefront_cortex.nircam.maps.remove_alignment` removes both before maps are compared.
 - The calibration is for detector NRCA1, which has been used for wavefront sensing since December
   2024. Earlier images were taken with NRCA3 and need their own calibration.
 - The amplitude map may also absorb model errors unrelated to pupil illumination.
@@ -45,20 +45,20 @@ The calibrated detector geometry agrees with the published values (SIAF PRDOPSSO
 ## Use from Python
 
 ```python
-from wavefront_cortex import Calibration, WeakLensNetwork, read_pair, retrieve
+from wavefront_cortex import nircam
 
-pair = read_pair("wlp8_cal.fits", "wlm8_cal.fits")
-network = WeakLensNetwork(Calibration.nrca1())
-result = retrieve(pair, network)
+pair = nircam.read_pair("wlp8_cal.fits", "wlm8_cal.fits")
+network = nircam.WeakLensNetwork(nircam.Calibration.nrca1())
+result = nircam.retrieve(pair, network)
 
 result.opd_nm  # wavefront error in nanometers
 result.chi2  # one value per lens
 ```
 
-`find_pairs("2025-01-01", "2025-12-31")` lists the pairs in the archive, and `fetch_strip`
-reads only the detector rows around the star, about 6 MB of each 118 MB file. After a mirror
-segment has moved, start from `find_tilted_segment`, or add `--search-tilts` on the command
-line.
+`nircam.find_pairs("2025-01-01", "2025-12-31")` lists the pairs in the archive, and
+`nircam.fetch_strip` reads only the detector rows around the star, about 6 MB of each 118 MB file.
+After a mirror segment has moved, start from `nircam.find_tilted_segment`, or add `--search-tilts`
+on the command line.
 
 ## Reproduce the results
 
@@ -68,8 +68,8 @@ cd wavefront-cortex
 pip install -e ".[dev]"
 ```
 
-Then run these from the top of the repository. The observations are listed in
-`scripts/observations.ecsv`.
+Then run the scripts in `scripts/nircam` from the top of the repository. The observations are
+listed beside them, in `observations.ecsv`.
 
 | Script | What it does |
 |---|---|
@@ -84,6 +84,10 @@ Then run these from the top of the repository. The observations are listed in
 
 ## Code layout
 
+Each instrument has its own subpackage of `wavefront_cortex`: `nircam` for JWST and `cgi` for the
+Roman Coronagraph Instrument. They share only the command line, in `cli.py`. These are the modules
+of `nircam`, and [cgi.md](cgi.md) lists those of `cgi`:
+
 | Module | Contents |
 |---|---|
 | `instrument.py` | Constants, pupil map, and filter curve |
@@ -93,11 +97,13 @@ Then run these from the top of the repository. The observations are listed in
 | `starts.py` | Search for a tilted segment |
 | `data.py` | Archive search, partial downloads, and reading pairs |
 | `maps.py` | Comparison of wavefront maps |
+| `results.py` | FITS format of a retrieved wavefront |
 
 The note's source is in `docs/technote`. Its figures come from `figures/loop.tex` and
 `figures/make_figures.py`.
 
-Run the tests with `pytest`, or `pytest -m "not slow"` for the quick ones.
+Run the tests with `pytest`, or `pytest -m "not slow"` for the quick ones. The tests of each
+instrument are in `tests/nircam` and `tests/cgi`.
 
 ## Credits
 

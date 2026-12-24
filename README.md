@@ -1,7 +1,7 @@
 # wavefront-cortex
 
-Phase retrieval for JWST/NIRCam, with the optics written as a neural network. Given a pair of
-defocused images of a star, it retrieves the telescope's wavefront error.
+Phase retrieval for JWST/NIRCam and the Roman Coronagraph Instrument, with the optics written as a
+neural network. Given defocused images of a star, it retrieves the telescope's wavefront error.
 
 ![Light path through JWST, the corresponding network layers, and the convergence of one retrieval](docs/diagram.png)
 
@@ -21,5 +21,15 @@ The method and results are described in a [four-page note](docs/technote/main.pd
 [docs/details.md](docs/details.md) for the Python interface and the scripts that reproduce the
 results.
 
-Built with [camino](https://github.com/rayshrish/camino) (Ray et al. 2026) and public JWST data
-from MAST.
+For the Roman Coronagraph Instrument:
+
+```bash
+wavefront-cortex fetch-cgi 0116101005001001001
+wavefront-cortex retrieve-cgi data/cgi_0116101005001001001.fits
+```
+
+These results have their own [note](docs/technote-cgi/main.pdf) and
+[details page](docs/cgi.md).
+
+Built with [camino](https://github.com/rayshrish/camino) (Ray et al. 2026) and public JWST and
+Roman data from MAST.

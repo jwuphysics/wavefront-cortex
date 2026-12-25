@@ -31,5 +31,17 @@ wavefront-cortex retrieve-cgi data/cgi_0116101005001001001.fits
 These results have their own [note](docs/technote-cgi/main.pdf) and
 [details page](docs/cgi.md).
 
+## Companions at a contrast of 10⁻⁸
+
+![Coronagraph images of 11 UMi with simulated companions of decreasing brightness, before and after PSF subtraction](docs/companion_limit.png)
+
+In December 2026, the Roman Coronagraph Instrument observed the star 11 UMi at two roll angles. Each
+column shows the same data with a fainter companion injected 0.35″ from the star. In the raw images,
+speckles hide all but the brightest. After PSF subtraction, companions can be detected down to a
+contrast of 10⁻⁸.
+
+This limit applies to these observations. The [companion search](docs/cgi.md#companion-search)
+explains the method and lists the limits at other separations.
+
 Built with [camino](https://github.com/rayshrish/camino) (Ray et al. 2026) and public JWST and
 Roman data from MAST.

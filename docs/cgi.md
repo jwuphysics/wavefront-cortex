@@ -76,6 +76,48 @@ the 13 held-out states with pokes, the wavefront was retrieved from the four def
 The pupil image that it predicts has a mean correlation of 0.74 with the observed one at 40–60 cycles
 per pupil, compared with 0.65 for perfect lenses. The correlation rises in every state.
 
+## Companion search
+
+`search_companions.py` searches for companions of 11 UMi and β Carinae in public images from the
+hybrid Lyot coronagraph (Programs 1118–1121, 2026-12-04, filter 1F). It does not use the wavefront
+retrieval. No companion is detected.
+
+![Coronagraph images of 11 UMi with simulated companions of decreasing brightness, before and after PSF subtraction](companion_limit.png)
+
+*Images of 11 UMi, averaged over two roll angles, with north up and east to the left. All panels have
+the same brightness scale. The companion is injected 0.35″ from the star, at a place where the
+detection limit is typical for that separation.*
+
+Each star was observed at two roll angles, 29–30° apart. When the telescope rolls, a companion moves
+around the star but the speckles stay in place, and they are nearly the same on both stars. The other
+roll and the other star are therefore subtracted from each image (angular and reference-star
+differential imaging). A matched filter then combines the two rolls.
+
+The contrast limit is the contrast at which 90% of injected companions reach a signal-to-noise ratio
+of 5:
+
+| Separation | 11 UMi | β Carinae |
+|---|---|---|
+| 0.15″ | 3.5 × 10⁻⁸ | 5.8 × 10⁻⁸ |
+| 0.20″ | 1.3 × 10⁻⁸ | 1.9 × 10⁻⁸ |
+| 0.25″ | 1.8 × 10⁻⁸ | 2.2 × 10⁻⁸ |
+| 0.30″ | 1.9 × 10⁻⁸ | 2.3 × 10⁻⁸ |
+| 0.35″ | 1.0 × 10⁻⁸ | 1.5 × 10⁻⁸ |
+| 0.40″ | 1.4 × 10⁻⁸ | 1.5 × 10⁻⁸ |
+| 0.45″ | 2.1 × 10⁻⁸ | 1.7 × 10⁻⁸ |
+
+The highest peaks around the two stars have signal-to-noise ratios of 2.8 and 3.6. Noise alone gives
+similar peaks, with medians of 3.4 and 3.9 when the rolls are combined at wrong angles.
+
+The contrast scale depends on the brightness of the unocculted star. For β Carinae, it comes from
+images in filter 1B through a neutral-density filter. For 11 UMi, it is measured relative to
+β Carinae, with an uncertainty of about 8%.
+
+These limits are specific to these observations. The mirrors had already reduced the speckles to a
+contrast of 4 × 10⁻⁸, and the subtraction needs both rolls and a reference star. For other data, use
+the instrument team's pipeline, [corgidrp](https://github.com/roman-corgi/corgidrp), which includes
+PSF subtraction. We have not compared its limits with ours.
+
 ## Limitations
 
 - The absolute wavefront is less certain than its changes, because an aberration that all defocus
@@ -120,6 +162,7 @@ several fits accept `--workers 2` to run two at once, and the times below are fo
 | `check_pokes.py` | Measures the spacing of poked actuators |
 | `check_in_focus.py` | Predicts in-focus star images, which the retrieval does not use |
 | `measure_contrast.py` | Measures contrast against angular separation, from the wavefront and in a dark hole |
+| `search_companions.py` | Searches for companions of two stars and measures the contrast limits (about a minute, 180 MB). Add `--figure` to draw the figure above |
 
 The note's source is in `docs/technote-cgi`. `figures/make_figures.py` and `figures/make_numbers.py`
 make its figures and collect its numbers from the output of these scripts.

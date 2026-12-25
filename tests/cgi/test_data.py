@@ -1,3 +1,5 @@
+import io
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -70,6 +72,15 @@ def test_dark_removes_the_fixed_pattern(monkeypatch, pattern, tmp_path):
     corner = cube[:, :20, :20]
     assert corner.std() < 5
     assert np.median(cube[:, 90:110, 90:110]) == pytest.approx(9000, rel=0.02)
+
+
+@pytest.mark.usefixtures("fake_archive")
+def test_cutouts_can_start_at_a_given_pixel():
+    frames = _frames("star", 2)
+    centered, (row, column) = data.read_cutouts(frames, 200)
+    shifted, origin = data.read_cutouts(frames, 180, origin=(row + 10, column + 20))
+    assert origin == (row + 10, column + 20)
+    np.testing.assert_allclose(shifted, centered[:, 10:190, 20:200], atol=1e-2)
 
 
 def test_shipped_dark_covers_every_cutout():
@@ -169,3 +180,29 @@ def test_redirects_match_the_signed_host_name():
     )
     assert redirected.host == "storage.test"
     assert redirected.get_header("Range") == "bytes=0-9"
+
+
+def test_header_ends_at_its_last_card(monkeypatch):
+    primary = fits.PrimaryHDU()
+    primary.header["PA_APER"] = -64.6
+    buffer = io.BytesIO()
+    fits.HDUList([primary, fits.ImageHDU(np.zeros((4, 4)))]).writeto(buffer)
+    monkeypatch.setattr(archive, "_read_bytes", lambda *_: buffer.getvalue())
+    header = archive.read_header("frame")
+    assert header["PA_APER"] == -64.6
+    assert "XTENSION" not in header
+
+
+def test_reading_continues_after_a_false_error(monkeypatch):
+    class Opener:
+        answers = [404, 403, b"0123456789"]
+
+        def open(self, request, **_):
+            answer = self.answers.pop(0)
+            if isinstance(answer, int):
+                raise urllib.error.HTTPError(request.full_url, answer, "", {}, None)
+            return io.BytesIO(answer)
+
+    monkeypatch.setattr(archive, "_opener", Opener())
+    monkeypatch.setattr(archive, "_WAITS_S", (0, 0))
+    assert archive._read_bytes("frame", 0, 10) == b"0123456789"

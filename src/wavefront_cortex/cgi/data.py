@@ -240,6 +240,7 @@ def read_cutouts(
     dark: np.ndarray | None = None,
     *,
     compact: bool = False,
+    origin: tuple[int, int] | None = None,
     workers: int = 4,
 ) -> tuple[np.ndarray, tuple[int, int]]:
     """Read and reduce the part of each frame around the star.
@@ -255,6 +256,9 @@ def read_cutouts(
         Fixed pattern to subtract, from `read_dark`. It is for frames without EM gain.
     compact : bool
         Set to True for an image in focus, which covers only a few pixels.
+    origin : tuple of int, optional
+        Row and column of the first pixel on EXCAM. Set it to cut out the same pixels in
+        several visits, instead of the pixels around the star.
     workers : int
         Simultaneous downloads.
 
@@ -275,10 +279,13 @@ def read_cutouts(
         reduced = reduce_rows(raw, frame["exposure_s"], frame["em_gain"])
         return reduced[margin:, left : left + width]
 
-    # A cosmic ray can outshine a star in focus, but it does not appear in the next frame.
-    first = [read(frame, 0, 0, _IMAGE_SIZE, _IMAGE_SIZE) for frame in frames[: 1 + compact]]
-    row, column = _locate_star(np.min(first, axis=0), compact)
-    top, left = round(row) - size // 2, round(column) - size // 2
+    if origin is None:
+        # A cosmic ray can outshine a star in focus, but it does not appear in the next frame.
+        whole = (0, 0, _IMAGE_SIZE, _IMAGE_SIZE)
+        first = [read(frame, *whole) for frame in frames[: 1 + compact]]
+        row, column = _locate_star(np.min(first, axis=0), compact)
+        origin = round(row) - size // 2, round(column) - size // 2
+    top, left = origin
     with ThreadPoolExecutor(workers) as pool:
         cube = np.stack(list(pool.map(lambda f: read(f, top, left, size, size), frames)))
     if dark is not None:

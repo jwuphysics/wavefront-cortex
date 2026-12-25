@@ -6,11 +6,15 @@ requests for a range of bytes, so `read_rows` asks for the detector rows around 
 
 from __future__ import annotations
 
+import io
 import json
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 import numpy as np
+from astropy.io import fits
 from astropy.table import Table
 
 ARCHIVE_URL = "https://mast.stsci.edu/search/roman_cgi/api/v0.1"
@@ -20,6 +24,9 @@ N_ROWS, N_COLUMNS = 1200, 2200
 
 _ROW_BYTES = 2 * N_COLUMNS
 _FITS_BLOCK = 2880
+
+# The archive sometimes reports an existing file as missing or forbidden. Asking again helps.
+_WAITS_S = (2, 10, 30)
 
 _COLUMNS = {
     "fileSetName": "name",
@@ -87,6 +94,11 @@ def data_offset(name: str) -> int:
     return offset
 
 
+def read_header(name: str) -> fits.Header:
+    """Read the primary header of a raw frame, which holds the pointing and the roll."""
+    return fits.Header.fromfile(io.BytesIO(_read_bytes(name, 0, 20 * _FITS_BLOCK)))
+
+
 def read_rows(name: str, offset: int, start: int = 0, stop: int = N_ROWS) -> np.ndarray:
     """Read detector rows from a raw frame.
 
@@ -130,8 +142,15 @@ def _read_bytes(name: str, start: int, stop: int) -> bytes:
         f"{ARCHIVE_URL}/retrieve_product?product_name={product}",
         headers={"Range": f"bytes={start}-{stop - 1}"},
     )
-    with _opener.open(request, timeout=120) as response:
-        content = response.read()
+    for wait_s in (*_WAITS_S, None):
+        try:
+            with _opener.open(request, timeout=120) as response:
+                content = response.read()
+            break
+        except urllib.error.HTTPError:
+            if wait_s is None:
+                raise
+            time.sleep(wait_s)
     if len(content) != stop - start:
         raise OSError(f"{product}: expected {stop - start} bytes, got {len(content)}")
     return content

@@ -59,10 +59,8 @@ def correlate(image, model: np.ndarray, radius_px: float) -> list[float]:
 def test_visit(path: Path) -> tuple[list[float], list[float]]:
     """Fit the defocused images of one visit, and compare the predicted pupil images."""
     images = read_state(path, find_unpoked_state(path))
-    network = CgiNetwork(trace_aperture(images[0]), images[0])
-    # A very large variance keeps the pupil image out of the fit.
-    ignored = replace(images[0], variance=1e6 * images[0].variance)
-    field = retrieve([ignored, *images[1:]], network).field
+    network = CgiNetwork(trace_aperture(images[0]), images)
+    field = retrieve(images[1:], network).field
 
     radius_px = network.aperture.radius_px
     calibrated = correlate(images[0], network.predict("PUPIL", field), radius_px)

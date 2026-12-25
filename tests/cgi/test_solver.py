@@ -36,7 +36,7 @@ def cgi_network():
     electrons = FLUX_E * _open_fraction(FIT_PX["PUPIL"], 149.5)
     bad = np.zeros(electrons.shape, dtype=bool)
     image = StarImage("PUPIL", electrons, electrons + READ_NOISE_E**2, bad, (350, 360))
-    return CgiNetwork(trace_aperture(image), image)
+    return CgiNetwork(trace_aperture(image), [image])
 
 
 @pytest.fixture(scope="module")

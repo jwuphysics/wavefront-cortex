@@ -7,23 +7,28 @@ same formula therefore covers the pupil image, which has barely propagated, and 
 defocused star images.
 
 The pupil lens also has spherical aberration. Its light takes one step to the lens and another
-to the detector, with the phase of the aberration in between.
+to the detector, with the phase of the aberration in between. The defocus lenses can have maps
+of their aberrations, which are applied in the same way.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
+from scipy.sparse.linalg import svds
 from scipy.special import erf, fresnel
 
 from .aberration import LensPhase
 from .instrument import PIXEL_PITCH_M, PUPIL_DIAMETER_M
+from .lens_maps import EXTENT, FADE
 
 LENS_RADIUS_M = 2.7 * PUPIL_DIAMETER_M / 2
 """Light farther from the axis of the lens is ignored. It hardly reaches the images."""
 
 _TAPER_M = 0.25 * PUPIL_DIAMETER_M / 2
+
+_MAP_EDGE = EXTENT + FADE
 
 
 def fresnel_weights(
@@ -167,6 +172,117 @@ class IdealLensLayer:
         return self.rows.conj().T @ focal @ self.columns.conj()
 
 
+@dataclass(frozen=True)
+class MappedLensLayer:
+    """Weights that carry a field through a lens with a map of its aberration.
+
+    The aberration is added to the light that an ideal lens passes. The map ends at a finite
+    radius, and this way no light is lost beyond it.
+
+    Attributes
+    ----------
+    ideal : IdealLensLayer
+        The lens without its aberration.
+    onto_glass : ndarray of complex64, shape (n_glass, n_pupil)
+        From the pupil to the glass, along either axis.
+    change : ndarray of complex64, shape (n_glass, n_glass)
+        Phase factor of the aberration, minus one.
+    rows, columns : ndarray of complex64, shape (n_samples, n_glass)
+        From the glass to the detector.
+    radii : ndarray, shape (n_glass,)
+        Position on the glass along either axis, in pupil radii.
+    wavelength_m : float
+    """
+
+    ideal: IdealLensLayer
+    onto_glass: np.ndarray
+    change: np.ndarray
+    rows: np.ndarray
+    columns: np.ndarray
+    radii: np.ndarray
+    wavelength_m: float
+
+    def with_path(self, path_nm: np.ndarray) -> MappedLensLayer:
+        """Return a copy with another map of optical path on the glass."""
+        phase = 2e-9 * np.pi * path_nm / self.wavelength_m
+        return replace(self, change=np.expm1(1j * phase).astype(np.complex64))
+
+    def forward(self, pupil: np.ndarray) -> np.ndarray:
+        """Carry a field from the pupil to the detector."""
+        on_glass = self.onto_glass @ pupil @ self.onto_glass.T
+        return self.ideal.forward(pupil) + self.from_glass(self.change * on_glass)
+
+    def adjoint(self, focal: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `forward`."""
+        on_glass = self.change.conj() * self.back_to_glass(focal)
+        back = self.onto_glass.conj().T @ on_glass @ self.onto_glass.conj()
+        return self.ideal.adjoint(focal) + back
+
+    def from_glass(self, on_glass: np.ndarray) -> np.ndarray:
+        """Carry a field from the glass to the detector."""
+        return self.rows @ on_glass @ self.columns.T
+
+    def back_to_glass(self, focal: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `from_glass`."""
+        return self.rows.conj().T @ focal @ self.columns.conj()
+
+    def simplify(self, n_products: int) -> SeparableLensLayer:
+        """Replace the map by a few products of row and column factors, which are faster.
+
+        The factors come from a singular value decomposition that favors the well-lit part of
+        the lens.
+        """
+        if not self.change.any():
+            return SeparableLensLayer(self.ideal.rows[None], self.ideal.columns[None], self)
+        faint = np.exp((1.1 - np.abs(self.radii)) / 0.3)
+        weight = np.clip(faint, 0.03, 1)
+        weighted = self.change * np.outer(weight, weight)
+        left, size, right = svds(weighted, k=n_products, v0=np.ones(len(weight)))
+        factors = (
+            left * np.sqrt(size) / weight[:, None],
+            right.T * np.sqrt(size) / weight[:, None],
+        )
+        rows, columns = (
+            [ideal, *((onward * factor) @ self.onto_glass for factor in side.T)]
+            for ideal, onward, side in zip(
+                (self.ideal.rows, self.ideal.columns),
+                (self.rows, self.columns),
+                factors,
+                strict=True,
+            )
+        )
+        return SeparableLensLayer(
+            np.stack(rows).astype(np.complex64), np.stack(columns).astype(np.complex64), self
+        )
+
+
+@dataclass(frozen=True)
+class SeparableLensLayer:
+    """Weights of a lens whose aberration is a sum of products of row and column factors.
+
+    Attributes
+    ----------
+    rows, columns : ndarray of complex64, shape (n_products, n_samples, n_pupil)
+        From the pupil to the detector, one pair for each product.
+    full : MappedLensLayer
+        The layer that this one approximates.
+    """
+
+    rows: np.ndarray
+    columns: np.ndarray
+    full: MappedLensLayer
+
+    def forward(self, pupil: np.ndarray) -> np.ndarray:
+        """Carry a field from the pupil to the detector."""
+        pairs = zip(self.rows, self.columns, strict=True)
+        return sum(rows @ (pupil @ columns.T) for rows, columns in pairs)
+
+    def adjoint(self, focal: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `forward`."""
+        pairs = zip(self.rows, self.columns, strict=True)
+        return sum(rows.conj().T @ (focal @ columns.conj()) for rows, columns in pairs)
+
+
 def ideal_lens_layer(
     matrix: np.ndarray,
     pupil_m: np.ndarray,
@@ -185,6 +301,49 @@ def ideal_lens_layer(
         lens_weights(matrix, *settings, center, magnification_error) for center in centers_px
     )
     return IdealLensLayer(rows, columns)
+
+
+def mapped_lens_layer(
+    matrix: np.ndarray,
+    glass_m: float,
+    beam_radius_m: float,
+    pupil_m: np.ndarray,
+    n_detector: int,
+    oversample: int,
+    wavelength_m: float,
+) -> MappedLensLayer:
+    """Compute the weights of a lens that can have a map of its aberration.
+
+    The map starts at zero. Set it with `MappedLensLayer.with_path`.
+
+    Parameters
+    ----------
+    matrix : ndarray
+        Ray matrix of the ideal lens.
+    glass_m : float
+        Distance from the pupil to the lens.
+    beam_radius_m : float
+        Radius of the pupil.
+    pupil_m, n_detector, oversample, wavelength_m
+        As for `lens_weights`.
+    """
+    step = pupil_m[1] - pupil_m[0]
+    n_half = int(_MAP_EDGE * beam_radius_m / step) + 1
+    glass_axis = (np.arange(2 * n_half) - n_half + 0.5) * step
+    onto_glass = fresnel_weights(glass_axis, pupil_m, glass_m, wavelength_m, 0.5 / step)
+    settings = (n_detector, oversample, wavelength_m)
+    onward = ideal_lens_layer(
+        matrix @ np.array([[1.0, -glass_m], [0.0, 1.0]]), glass_axis, *settings
+    )
+    return MappedLensLayer(
+        ideal=ideal_lens_layer(matrix, pupil_m, *settings),
+        onto_glass=(onto_glass * step).astype(np.complex64),
+        change=np.zeros((len(glass_axis),) * 2, np.complex64),
+        rows=onward.rows,
+        columns=onward.columns,
+        radii=glass_axis / beam_radius_m,
+        wavelength_m=wavelength_m,
+    )
 
 
 def lens_layer(
@@ -240,6 +399,28 @@ def lens_layer(
         rows=rest.rows,
         columns=rest.columns,
     )
+
+
+@dataclass(frozen=True)
+class DetectorLayer:
+    """Weights that turn light at the samples into the signal of the pixels.
+
+    Attributes
+    ----------
+    rows, columns : ndarray of float32, shape (n_detector, n_samples)
+        They differ because charge is delayed only along the detector rows.
+    """
+
+    rows: np.ndarray
+    columns: np.ndarray
+
+    def forward(self, light: np.ndarray) -> np.ndarray:
+        """Turn light at the samples into an image."""
+        return self.rows @ light @ self.columns.T
+
+    def adjoint(self, image: np.ndarray) -> np.ndarray:
+        """Apply the adjoint of `forward`."""
+        return self.rows.T @ image @ self.columns
 
 
 def pixel_response(n_detector: int, oversample: int, variance_px2: float) -> np.ndarray:

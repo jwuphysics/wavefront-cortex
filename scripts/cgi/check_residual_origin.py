@@ -40,7 +40,7 @@ def find_residuals(data: Path, field_path: Path, state: int) -> dict:
     """Place the fine structure of each image's residual on the detector."""
     field, aperture, _ = read_field(field_path)
     images = read_state(data, state, FITTED_EXPOSURES)
-    network = CgiNetwork(aperture, images[0])
+    network = CgiNetwork(aperture, images)
     found = {}
     for lens, image, star in zip(DEFOCUS_LENSES, images[1:], field.star_px, strict=True):
         _, residual = fit_flux(image, network.predict(lens, field))

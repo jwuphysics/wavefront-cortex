@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy import fft
@@ -12,6 +12,7 @@ from .aberration import PupilMap
 from .calibration import CgiCalibration
 from .data import StarImage
 from .instrument import PUPIL_DIAMETER_M
+from .readout import delayed_fraction, undo_delay
 
 N_PUPIL = 352
 """Width of the pupil grid. One sample is about one pixel of the pupil image."""
@@ -87,13 +88,19 @@ def trace_aperture(
     n_pupil : int
         Width of the pupil grid.
     calibration : CgiCalibration, optional
-        Describes the distortion of the image by the pupil lens, which is undone. The default
-        is the calibration from flight data.
+        Describes the distortion of the image by the pupil lens and the charge that the
+        detector delays, which are both undone. The default is the calibration from flight
+        data.
 
     Returns
     -------
     Aperture
     """
+    calibration = calibration or CgiCalibration()
+    fraction = calibration.delayed_charge
+    if fraction is None:
+        fraction = delayed_fraction(pupil_image.date)
+    pupil_image = replace(pupil_image, data=undo_delay(pupil_image.data, fraction))
     row, column, radius = _fit_outer_edge(pupil_image)
     middle = (pupil_image.size - 1) / 2
 
@@ -102,7 +109,6 @@ def trace_aperture(
     fine = radii[0] - step / 2 + step / _SUBSAMPLES * (np.arange(n_pupil * _SUBSAMPLES) + 0.5)
     smooth = gaussian_filter(np.where(pupil_image.bad, 0, pupil_image.data), 0.5)
     level = np.median(pupil_image.data[pupil_image.lit])
-    calibration = calibration or CgiCalibration()
     pupil_map = PupilMap(calibration.pupil_lens_aberration, calibration.pupil_lens_offset)
     rim_row, rim_column, rim_radius = pupil_map.rim()
     rows, columns = pupil_map.position(*np.meshgrid(fine, fine, indexing="ij"))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -10,6 +11,7 @@ from scipy.optimize import minimize_scalar
 
 from .calibration import CgiCalibration
 from .data import StarImage
+from .instrument import DEFOCUS_LENSES
 from .linear import InstrumentTerm, LinearProblem, Smoothing, fit_flux, low_order_maps
 from .network import CgiNetwork, PupilField, expose, push_forward
 
@@ -62,8 +64,8 @@ class CgiResult:
     ----------
     field : PupilField
         Retrieved wavefront, amplitude, pointing, and jitter.
-    chi2 : ndarray, shape (5,)
-        Mean squared residual per lit pixel for each lens, in units of the variance.
+    chi2 : ndarray, shape (n_images,)
+        Mean squared residual per lit pixel for each image, in units of the variance.
     models : list of ndarray
         Best-fitting images in electrons.
     history : list of float
@@ -89,7 +91,8 @@ def retrieve(
     Parameters
     ----------
     images : list of StarImage
-        One image per lens, from `wavefront_cortex.cgi.data.read_state`.
+        One image per lens, from `wavefront_cortex.cgi.data.read_state`. Leaving some out makes
+        them independent data for `predict_exposure`.
     network : CgiNetwork
         Forward model with its fixed calibration.
     schedule : tuple
@@ -110,7 +113,7 @@ def retrieve(
     for stage, (smoothing, n_iterations, n_steps) in enumerate(schedule):
         for _ in range(n_iterations):
             fit.update(smoothing, n_steps, solve_low_orders=stage == 0)
-            history.append(float(fit.chi2()[1:].mean()))
+            history.append(mean_defocused(images, fit.chi2()))
             logger.info("iteration %d: chi2 = %.2f", len(history), history[-1])
     return CgiResult(fit.field, fit.chi2(), fit.scaled_models(), history)
 
@@ -131,8 +134,8 @@ def predict_exposure(
 
     Returns
     -------
-    ndarray, shape (5,)
-        Mean squared residual per lit pixel for each lens, in units of the variance.
+    ndarray, shape (n_images,)
+        Mean squared residual per lit pixel for each image, in units of the variance.
     """
     fit = FieldFit(images, network, field)
     fit.align(4)
@@ -147,12 +150,18 @@ def predict_exposure(
 
     options = {"maxiter": 9}
     best = minimize_scalar(
-        lambda jitter_px2: chi2(jitter_px2)[1:].sum(),
+        lambda jitter_px2: mean_defocused(images, chi2(jitter_px2)),
         bounds=(-0.1, 1.5),
         method="bounded",
         options=options,
     )
     return chi2(best.x)
+
+
+def mean_defocused(images: list[StarImage], chi2: np.ndarray) -> float:
+    """Average chi-squared over the defocused images, leaving out the pupil image."""
+    values = [v for v, image in zip(chi2, images, strict=True) if image.lens != "PUPIL"]
+    return float(np.mean(values))
 
 
 def measure_chi2(images: list[StarImage], models: list[np.ndarray]) -> np.ndarray:
@@ -195,7 +204,7 @@ def fit_instrument(
     for index in range(n_iterations):
         fit.update(POLISHED, 30, terms=terms)
         values = [round(term.value(fit.network.calibration), 4) for term in terms]
-        chi2 = fit.chi2()[1:].mean()
+        chi2 = mean_defocused(fit.images, fit.chi2())
         logger.info("instrument iteration %d: chi2 = %.3f, %s", index + 1, chi2, values)
     return fit.network.calibration
 
@@ -233,7 +242,9 @@ class FieldFit:
         network = self.network
         for _ in range(n_iterations):
             star = self.field.star_px.copy()
-            for index, image in enumerate(self.images[1:]):
+            for image in self.images:
+                if image.lens == "PUPIL":
+                    continue
                 paths = network.paths(image.lens, self.field, curvature=True)
                 response = network.response(image.lens, self.field.jitter_px2, curvature=True)
                 model = expose(paths, response)
@@ -245,7 +256,7 @@ class FieldFit:
                     columns.append(flux * push_forward(paths, response, changes))
                 design = np.stack([(c * image.inverse_error).ravel() for c in columns], axis=1)
                 step = np.linalg.lstsq(design, residual.ravel(), rcond=None)[0][1:]
-                star[index] += np.clip(step, -6, 6)
+                star[DEFOCUS_LENSES.index(image.lens)] += np.clip(step, -6, 6)
             self.field = replace(self.field, star_px=star)
 
     def _evaluate(self) -> tuple[list, list[np.ndarray]]:
@@ -317,23 +328,42 @@ class FieldFit:
                 )
             return problem.objective()
 
-        before, slope = problem.objective(), problem.slope(maps, small)
-        fraction, value = 1.0, move(1.0)
-        # Full steps overshoot, mostly because the pupil image depends on the square of the
-        # faint light in the shadows. Try the minimum of the parabola through the start, its
-        # slope, and the latest trial.
-        for _ in range(4):
-            bend = (value - before - slope * fraction) / fraction**2
-            best = -slope / (2 * bend) if bend > 0 else 2 * fraction
-            best = float(np.clip(best, 0.15 * fraction, 1.6))
-            if value < before and abs(best / fraction - 1) < 0.2:
-                return fraction
-            trial = move(best)
-            if value < before and value <= trial:
-                move(fraction)
-                return fraction
-            fraction, value = best, trial
-        if value < before:
+        fraction = search_line(move, problem.objective(), problem.slope(maps, small))
+        if not fraction:
+            self.field, self.network = start, network
+        return fraction
+
+
+def search_line(move: Callable[[float], float], before: float, slope: float) -> float:
+    """Find how much of a step to take.
+
+    Full steps overshoot, mostly because the pupil image depends on the square of the faint
+    light in the shadows. Each trial is the minimum of the parabola through the start, its
+    slope, and the trial before.
+
+    Parameters
+    ----------
+    move : callable
+        Takes a fraction of the step, and returns the objective there.
+    before, slope : float
+        The objective at the start, and its rate of change along the step.
+
+    Returns
+    -------
+    float
+        The fraction where the last call of ``move`` left the fit, or zero if nothing improved.
+        The caller then has to restore the start.
+    """
+    fraction, value = 1.0, move(1.0)
+    for _ in range(4):
+        bend = (value - before - slope * fraction) / fraction**2
+        best = -slope / (2 * bend) if bend > 0 else 2 * fraction
+        best = float(np.clip(best, 0.15 * fraction, 1.6))
+        if value < before and abs(best / fraction - 1) < 0.2:
             return fraction
-        self.field, self.network = start, network
-        return 0.0
+        trial = move(best)
+        if value < before and value <= trial:
+            move(fraction)
+            return fraction
+        fraction, value = best, trial
+    return fraction if value < before else 0.0

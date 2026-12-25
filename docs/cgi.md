@@ -23,7 +23,7 @@ from wavefront_cortex import cgi
 path = cgi.fetch_visit("0116101005001001001")
 images = cgi.read_state(path, cgi.find_unpoked_state(path))
 aperture = cgi.trace_aperture(images[0])
-result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images[0]))
+result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images))
 
 result.field.wavefront_nm  # wavefront error in nanometers
 result.field.complex_field(aperture)  # field at the last pupil

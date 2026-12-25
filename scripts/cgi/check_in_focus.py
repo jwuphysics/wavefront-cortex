@@ -28,6 +28,7 @@ from wavefront_cortex.cgi.instrument import (
 from wavefront_cortex.cgi.linear import fit_flux
 from wavefront_cortex.cgi.maps import remove_pointing, rms_by_band
 from wavefront_cortex.cgi.propagation import lens_weights, pixel_response
+from wavefront_cortex.cgi.readout import delay_weights, delayed_fraction
 
 VISITS = Path(__file__).with_name("visits.ecsv")
 N_FRAMES = 4
@@ -53,6 +54,12 @@ class StarModel:
         beam_radius_m = pupil_m[-1] / radii[-1]
         self.tilt_nm = -PIXEL_PITCH_M / lever_m * beam_radius_m * 1e9
 
+        self.delay = np.eye(FIT_PX)
+
+    def set_date(self, date: str) -> None:
+        """Choose the readout delay of the detector."""
+        self.delay = delay_weights(FIT_PX, delayed_fraction(date))
+
     def predict(self, amplitude, wavefront_nm, row, column, variance_px2) -> np.ndarray:
         """Return the image for a pupil field given by its amplitude and wavefront."""
         tilt_nm = self.tilt_nm * (row * self.rows + column * self.columns)
@@ -65,7 +72,7 @@ class StarModel:
             focal = weights @ field.astype(np.complex64) @ weights.T
             intensity = intensity + share * (focal.real**2 + focal.imag**2)
         response = pixel_response(FIT_PX, OVERSAMPLE, max(variance_px2, 0.0))
-        return response @ intensity @ response.T
+        return response @ intensity @ response.T @ self.delay.T
 
 
 def fetch_images(visit: str, n_states: int, directory: Path) -> Path:
@@ -139,6 +146,7 @@ def main() -> None:
         for state in range(visit["n_states"]):
             field, aperture, _ = read_field(args.fields / f"cgi_{visit['visit']}_{state}.fits")
             model = model or StarModel(len(aperture.radii))
+            model.set_date(visit["date"])
             is_open, region = aperture.is_open, aperture.interior
             wavefront = remove_pointing(field.wavefront_nm, aperture.radii, region)
             error_nm = rms_by_band(wavefront, region, ((0, 23),))[0]
@@ -151,7 +159,7 @@ def main() -> None:
             perfect, _ = fit_star(model, image, aperture.transmission * is_open, 0.0)
 
             images = read_state(args.directory / f"cgi_{visit['visit']}.fits", state)
-            defocused = CgiNetwork(aperture, images[0]).predict("DEFOCUS1", field)
+            defocused = CgiNetwork(aperture, images).predict("DEFOCUS1", field)
             unfiltered = fit_flux(images[1], defocused)[0] / header["DEFTIME"]
             transmission = flux / header["EXPTIME"] / unfiltered
             rows.append(

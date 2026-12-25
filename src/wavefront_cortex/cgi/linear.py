@@ -11,7 +11,6 @@ fit.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from math import factorial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -19,7 +18,8 @@ from scipy import fft
 
 from .calibration import CgiCalibration
 from .data import StarImage
-from .instrument import MEAN_WAVELENGTH_M, PIXEL_PITCH_M, WAVELENGTHS_M
+from .instrument import DEFOCUS_LENSES, MEAN_WAVELENGTH_M, PIXEL_PITCH_M, WAVELENGTHS_M
+from .lens_maps import list_terms, zernike
 from .network import NM, PupilField, expose, pull_back, push_forward
 
 if TYPE_CHECKING:
@@ -167,12 +167,15 @@ class LinearProblem:
             changes = [p.phase_change(phase_nm) for p in paths]
             return self.scales[index] * push_forward(paths, response, changes)
 
-        for index, image in enumerate(self.fit.images[1:], start=1):
+        for index, image in enumerate(self.fit.images):
+            if image.lens == "PUPIL":
+                continue
             tilt = np.float32(network.tilt_nm(image.lens))
             for axis, radii in enumerate((network.row_radii, network.column_radii)):
                 column = self._only(index, turn(index, tilt * radii))
                 gradient = float(np.vdot(tilt * radii, phase_gradients[index]))
-                self._add(("star", index - 1, axis), column, gradient)
+                star = DEFOCUS_LENSES.index(image.lens)
+                self._add(("star", star, axis), column, gradient)
         if solve_low_orders:
             total = sum(phase_gradients)
             for number, shape in enumerate(self.fit.low_orders):
@@ -426,17 +429,7 @@ def low_order_maps(radii: np.ndarray, is_open: np.ndarray) -> list[np.ndarray]:
     rows, columns = np.meshgrid(radii, radii, indexing="ij")
     radius, angle = np.hypot(rows, columns)[is_open], np.arctan2(rows, columns)[is_open]
     shapes = [np.ones_like(radius), radius * np.sin(angle), radius * np.cos(angle)]
-    orders = [(n, m) for n in range(2, 7) for m in range(-n, n + 1, 2)][:_N_LOW_ORDERS]
-    for n, m in orders:
-        half_sum, half_difference = (n + abs(m)) // 2, (n - abs(m)) // 2
-        radial = sum(
-            (-1) ** k
-            * factorial(n - k)
-            / (factorial(k) * factorial(half_sum - k) * factorial(half_difference - k))
-            * radius ** (n - 2 * k)
-            for k in range(half_difference + 1)
-        )
-        shapes.append(radial * (np.cos(m * angle) if m >= 0 else np.sin(-m * angle)))
+    shapes += [zernike(n, m, radius, angle) for n, m in list_terms(6)[:_N_LOW_ORDERS]]
     orthonormal = np.linalg.qr(np.stack(shapes, axis=1))[0] * np.sqrt(is_open.sum())
     maps = []
     for column in range(3, len(shapes)):

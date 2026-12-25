@@ -45,7 +45,7 @@ def main() -> None:
     row = visits[visits["role"] == "calibration"][0]
     path, state = fetch_visit(row["visit"], args.directory), int(row["flat_state"])
     images = read_state(path, state, FITTED_EXPOSURES)
-    fit = FieldFit(images, CgiNetwork(trace_aperture(read_state(path, state)[0]), images[0]))
+    fit = FieldFit(images, CgiNetwork(trace_aperture(read_state(path, state)[0]), images))
     fit.align()
     for _ in range(5):
         fit.update(FIRM, 15, solve_low_orders=True)

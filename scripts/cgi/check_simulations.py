@@ -150,7 +150,7 @@ def load(directory: Path, lens_errors: bool):
     nominal_px = abs(ray_matrix("PUPIL")[0, 0]) * PUPIL_DIAMETER_M / 2 / PIXEL_PITCH_M
     scale = aperture.radius_px / nominal_px
     calibration = replace(calibration, beam_diameter_percent=100 * (scale - 1))
-    network = CgiNetwork(aperture, images[0], calibration)
+    network = CgiNetwork(aperture, images, calibration)
     return images, left_out, network, true_field(path, aperture.radii * scale)
 
 

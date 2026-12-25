@@ -80,7 +80,7 @@ def fit_visit(model: str, directory: Path, visit: str):
     calibration = IDEAL_PUPIL_LENS if model == "ideal pupil lens" else CgiCalibration()
     aperture = trace_aperture(read_state(path, state)[0], calibration=calibration)
     images = read_state(path, state, FITTED_EXPOSURES)
-    network = CgiNetwork(aperture, images[0], calibration)
+    network = CgiNetwork(aperture, images, calibration)
     result = fit(model, images, network)
     chi2 = predict_exposure(read_state(path, state, (2,)), network, result.field)[1:].mean()
     return result.field.wavefront_nm, aperture, chi2

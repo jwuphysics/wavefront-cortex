@@ -46,7 +46,7 @@ def _retrieve_cgi(args: argparse.Namespace) -> None:
     images = cgi.read_state(args.file, state)
     # Pokes leave marks on the pupil image, so trace the aperture without them.
     aperture = cgi.trace_aperture(cgi.read_state(args.file, unpoked)[0])
-    result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images[0]))
+    result = cgi.retrieve(images, cgi.CgiNetwork(aperture, images))
     header = {"DATE-OBS": images[1].date, "STATE": state}
     cgi.write_field(args.output, result.field, aperture, result.chi2, **header)
 

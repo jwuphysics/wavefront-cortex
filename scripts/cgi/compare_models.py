@@ -5,7 +5,8 @@ version recovers the true wavefront best. Chi-squared of an exposure that was le
 show that, because errors of the lenses are the same in every exposure.
 
 JPL's model has an ideal pupil lens. The version with such a lens therefore differs from the
-adopted one only on the repeated visits.
+adopted one only on the repeated visits. The lenses in the simulation have their own errors, so
+their maps are measured from the simulated images.
 """
 
 import argparse
@@ -39,6 +40,7 @@ WEAK = Smoothing(
 )
 MODELS = {
     "adopted": (POLISHED, False),
+    "perfect defocus lenses": (POLISHED, False),
     "ideal pupil lens": (POLISHED, False),
     "dark shadows": (POLISHED, True),
     "weak smoothing": (WEAK, False),
@@ -50,6 +52,11 @@ IDEAL_PUPIL_LENS = replace(
     pupil_lens_shift_mm=1.05,
 )
 """The distance is the one that predicts new exposures best without the aberration."""
+
+CALIBRATIONS = {
+    "ideal pupil lens": IDEAL_PUPIL_LENS,
+    "perfect defocus lenses": replace(CgiCalibration(), lens_maps=None),
+}
 CONTROLLED = ((0, 23),)
 
 
@@ -65,7 +72,8 @@ def fit(model: str, images, network):
 
 def fit_simulation(model: str, directory: Path) -> tuple[float, float, float]:
     """Error below 23 cycles per pupil and in total, and chi-squared of a new exposure."""
-    images, left_out, network, truth = load(directory, lens_errors=True)
+    with_maps = model != "perfect defocus lenses"
+    images, left_out, network, truth = load(directory, lens_errors=True, fit_maps=with_maps)
     result = fit(model, images, network)
     region = network.aperture.interior
     error = wavefront_error(result.field, truth, network.aperture)
@@ -77,10 +85,10 @@ def fit_visit(model: str, directory: Path, visit: str):
     """Wavefront of one visit, and chi-squared of the exposure that was left out."""
     path = directory / f"cgi_{visit}.fits"
     state = find_unpoked_state(path)
-    calibration = IDEAL_PUPIL_LENS if model == "ideal pupil lens" else CgiCalibration()
+    calibration = CALIBRATIONS.get(model, CgiCalibration())
     aperture = trace_aperture(read_state(path, state)[0], calibration=calibration)
     images = read_state(path, state, FITTED_EXPOSURES)
-    network = CgiNetwork(aperture, images[0], calibration)
+    network = CgiNetwork(aperture, images, calibration)
     result = fit(model, images, network)
     chi2 = predict_exposure(read_state(path, state, (2,)), network, result.field)[1:].mean()
     return result.field.wavefront_nm, aperture, chi2
@@ -94,6 +102,8 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=1, help="simultaneous fits")
     args = parser.parse_args()
 
+    # Measure the simulated maps once, before several processes need them.
+    load(args.directory, lens_errors=True, fit_maps=True)
     with ProcessPoolExecutor(args.workers) as pool:
         simulated = {
             m: pool.submit(fit_simulation, m, args.directory)

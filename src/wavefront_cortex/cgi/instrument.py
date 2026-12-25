@@ -81,6 +81,14 @@ def distance_to_lens(wavelength_m: float = MEAN_WAVELENGTH_M) -> float:
     return _PUPIL_TO_FILTER_M + filter_m + _FILTER_TO_LENS_M
 
 
+def distance_to_glass(lens: str) -> float:
+    """Return the distance from the last pupil to a defocus lens, taken as thin.
+
+    Errors of the glass act at the front principal plane of the lens.
+    """
+    return distance_to_lens() + _thick_lens("silica", MEAN_WAVELENGTH_M, *_SINGLETS[lens])[1]
+
+
 def distance_to_detector(lens: str) -> float:
     """Return the distance from the last surface of a lens to the detector."""
     return _LENS_TO_DETECTOR_M + _EXTRA_DISTANCE_M[lens]

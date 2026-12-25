@@ -42,7 +42,7 @@ def aperture(pupil_image):
 
 @pytest.fixture(scope="module")
 def cgi_network(aperture, pupil_image):
-    return CgiNetwork(aperture, pupil_image)
+    return CgiNetwork(aperture, [pupil_image])
 
 
 @pytest.fixture
@@ -73,7 +73,8 @@ def test_tracing_undoes_the_distortion_of_the_pupil_lens():
     # A centered lens images circles as circles, but not in proportion to their size.
     edges = [float(PupilMap().position(0.0, radius)[1]) for radius in (0.6, 1.0)]
     image = _pupil_image(center=(0.0, 0.0), inner=edges[0] / edges[1])
-    centered = replace(CgiCalibration(), pupil_lens_offset=(0.0, 0.0))
+    # The ring is not blurred by the readout, so there is no delayed charge to undo.
+    centered = replace(CgiCalibration(), pupil_lens_offset=(0.0, 0.0), delayed_charge=0.0)
     inner = []
     for calibration in (centered, CgiCalibration.ideal()):
         aperture = trace_aperture(image, calibration=calibration)
@@ -122,6 +123,26 @@ def test_linearized_pass_matches_finite_difference(cgi_network, state, rng, lens
     actual = push_forward(paths, cgi_network.response(lens, state.jitter_px2), changes)
     expected = (above - below) / (2 * step)
     np.testing.assert_allclose(actual, expected, atol=0.01 * np.abs(expected).max())
+
+
+def test_readout_delay_moves_light_toward_higher_columns(aperture, pupil_image):
+    flat = PupilField.flat(aperture)
+    center = []
+    for fraction in (0.0, 0.1):
+        calibration = replace(CgiCalibration(), delayed_charge=fraction)
+        network = CgiNetwork(aperture, [pupil_image], calibration)
+        image = network.predict("DEFOCUS2", flat)
+        pixels = np.arange(len(image))
+        center.append([image.sum(axis=1 - axis) @ pixels / image.sum() for axis in (0, 1)])
+    shift = np.subtract(*center[::-1])
+    assert shift[0] == pytest.approx(0, abs=1e-3)
+    assert shift[1] == pytest.approx(0.1 / (1 - np.exp(-1 / 2.5)), rel=0.02)
+
+
+def test_images_choose_the_readout_delay_by_date(aperture, pupil_image):
+    early = CgiNetwork(aperture, [replace(pupil_image, date="2026-10-14T00:00:00")])
+    late = CgiNetwork(aperture, [replace(pupil_image, date="2026-12-07T00:00:00")])
+    assert 0 < early.delayed_charge < late.delayed_charge
 
 
 def test_star_position_moves_every_image_by_one_pixel(cgi_network, aperture):

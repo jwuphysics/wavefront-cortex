@@ -36,7 +36,10 @@ def cgi_network():
     electrons = FLUX_E * _open_fraction(FIT_PX["PUPIL"], 149.5)
     bad = np.zeros(electrons.shape, dtype=bool)
     image = StarImage("PUPIL", electrons, electrons + READ_NOISE_E**2, bad, (350, 360))
-    return CgiNetwork(trace_aperture(image), image)
+    # Perfect lenses keep these tests fast. The lens maps have their own tests.
+    return CgiNetwork(
+        trace_aperture(image), [image], replace(CgiCalibration(), lens_maps=None)
+    )
 
 
 @pytest.fixture(scope="module")

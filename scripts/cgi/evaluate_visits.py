@@ -2,12 +2,14 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 from astropy.table import Table
 
 from wavefront_cortex.cgi import (
+    CgiCalibration,
     CgiNetwork,
     fetch_visit,
     read_field,
@@ -27,15 +29,17 @@ TEST_EXPOSURE = (2,)
 POKE_SCHEDULE = ((POLISHED, 3, 30), (POLISHED, 5, 40))
 
 
-def fit_state(visit, state, flat, directory, output, dark_shadows) -> tuple[float, float]:
+def fit_state(
+    visit, state, flat, directory, output, dark_shadows, calibration
+) -> tuple[float, float]:
     """Fit one mirror state, unless it is done, and return its two chi-squared values."""
     path = output / f"cgi_{visit}_{state}.fits"
     if not path.exists():
         data = directory / f"cgi_{visit}.fits"
         # Pokes leave marks on the pupil image, so trace the aperture without them.
-        aperture = trace_aperture(read_state(data, flat)[0])
+        aperture = trace_aperture(read_state(data, flat)[0], calibration=calibration)
         images = read_state(data, state, FITTED_EXPOSURES)
-        network = CgiNetwork(aperture, images[0])
+        network = CgiNetwork(aperture, images, calibration)
         if state == flat:
             # Each visit starts from a flat wavefront, so that visits stay independent.
             result = retrieve(images, network, dark_shadows=dark_shadows)
@@ -67,7 +71,15 @@ def main() -> None:
         action="store_true",
         help="assume that no light enters the shadows, and fit only the states without pokes",
     )
+    parser.add_argument(
+        "--perfect-lenses",
+        action="store_true",
+        help="leave out the aberrations of the defocus lenses",
+    )
     args = parser.parse_args()
+    calibration = CgiCalibration()
+    if args.perfect_lenses:
+        calibration = replace(calibration, lens_maps=None)
     args.output.mkdir(parents=True, exist_ok=True)
 
     visits = Table.read(VISITS)
@@ -86,7 +98,12 @@ def main() -> None:
         for batch in rounds:
             jobs = [
                 pool.submit(
-                    fit_state, *state[:3], args.directory, args.output, args.dark_shadows
+                    fit_state,
+                    *state[:3],
+                    args.directory,
+                    args.output,
+                    args.dark_shadows,
+                    calibration,
                 )
                 for state in batch
             ]

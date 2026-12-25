@@ -1,65 +1,78 @@
-\newcommand{\Weights}{4.3~million}
+\newcommand{\Weights}{11.2~million}
 \newcommand{\FirstDate}{2026 October~1}
 \newcommand{\LastDate}{December~22}
-\newcommand{\RepeatLow}{0.37}
-\newcommand{\RepeatMid}{1.2}
-\newcommand{\RepeatAll}{3.4}
+\newcommand{\RepeatLow}{0.31}
+\newcommand{\RepeatMid}{1.0}
+\newcommand{\RepeatAll}{2.8}
 \newcommand{\RepeatZernike}{0.12}
 \newcommand{\SimLow}{0.48}
 \newcommand{\SimMid}{1.3}
-\newcommand{\SimLensLow}{4.5}
-\newcommand{\SimLensMid}{5.1}
-\newcommand{\SimLensSmooth}{3.2}
-\newcommand{\WaveSmooth}{2.6}
-\newcommand{\ChiSim}{1.16}
+\newcommand{\SimLensLow}{1.7}
+\newcommand{\SimLensMid}{2.4}
+\newcommand{\SimMapsLow}{1.6}
+\newcommand{\SimMapsMid}{2.3}
+\newcommand{\SimMapsSmooth}{1.1}
+\newcommand{\ChiSimMaps}{1.30}
+\newcommand{\WaveSmooth}{3.1}
 \newcommand{\ChiSimLens}{1.62}
-\newcommand{\NStates}{28}
-\newcommand{\ChiFit}{2.81}
-\newcommand{\ChiOut}{2.30}
-\newcommand{\ChiWeak}{1.78}
+\newcommand{\NStates}{26}
+\newcommand{\ChiFit}{1.92}
+\newcommand{\ChiOut}{1.83}
+\newcommand{\ChiWeak}{1.58}
 \newcommand{\ShadowObserved}{0.05}
 \newcommand{\ShadowFitted}{0.7}
-\newcommand{\ContrastSpeckles}{1.4\times10^{-5}}
-\newcommand{\ContrastRepeat}{2.3\times10^{-8}}
+\newcommand{\ContrastSpeckles}{1.5\times10^{-5}}
+\newcommand{\ContrastRepeat}{1.6\times10^{-8}}
 \newcommand{\ContrastDark}{3.7\times10^{-8}}
-\newcommand{\ContrastRatio}{600}
-\newcommand{\FocusStates}{14}
+\newcommand{\ContrastRatio}{900}
+\newcommand{\FocusStates}{12}
 \newcommand{\FocusRetrieved}{6}
-\newcommand{\FocusPerfect}{25}
+\newcommand{\FocusPerfect}{24}
 \newcommand{\FocusOthers}{14}
-\newcommand{\FocusOthersLargest}{28}
-\newcommand{\FocusOthersRetrieved}{5.4}
-\newcommand{\FocusOthersPerfect}{6.1}
-\newcommand{\PupilTraced}{0.63}
-\newcommand{\PupilIdeal}{0.43}
-\newcommand{\OriginRatio}{0.76--1.00}
-\newcommand{\PokeMaps}{0.993}
+\newcommand{\FocusOthersLargest}{29}
+\newcommand{\FocusOthersRetrieved}{4.0}
+\newcommand{\FocusOthersPerfect}{5.4}
+\newcommand{\DelayBefore}{3}
+\newcommand{\DelayAfter}{9}
+\newcommand{\MapSizes}{2--5}
+\newcommand{\PokedStates}{13}
+\newcommand{\PokedPerfect}{0.65}
+\newcommand{\PokedMaps}{0.74}
+\newcommand{\MovedStates}{5}
+\newcommand{\MovedOnGlass}{0.72}
+\newcommand{\MovedWithBeam}{0.69}
+\newcommand{\PupilTraced}{0.75}
+\newcommand{\PupilIdeal}{0.54}
+\newcommand{\OriginRatio}{0.85--1.00}
+\newcommand{\PokeMaps}{0.991}
 \newcommand{\PokeImages}{0.993}
 \newcommand{\PokeDistances}{0.993}
 \newcommand{\BestShift}{$-1.9$}
 \newcommand{\BestPupilShift}{$-1.6$}
-\newcommand{\BestOffset}{0.14}
-\newcommand{\BestDiffusion}{0.36}
+\newcommand{\BestOffset}{0.16}
+\newcommand{\BestDiffusion}{0.28}
+\newcommand{\BestDelay}{7}
 \newcommand{\ChangeMin}{0.8}
 \newcommand{\ChangeMax}{4.8}
 \newcommand{\WaveFirst}{57}
 \newcommand{\WaveLast}{9}
-\newcommand{\VisitRows}{1101 & 1 & Oct 1 & 3.87 & 2.95 & 56.7 \\
-    1101 & 4 & Oct 11 & 2.68 & 2.18 & 55.6 \\
-    1101 & 5 & Oct 14 & 2.49 & 2.12 & 53.1 \\
-    1107 & 1 & Oct 21 & 2.50 & 2.12 & 51.2 \\
-    1107 & 2 & Oct 22 & 2.61 & 2.23 & 51.1 \\
-    1107 & 3 & Oct 25 & 2.72 & 2.15 & 50.1 \\
-    1108 & 1 & Oct 29 & 2.50 & 2.14 & 12.5 \\
-    1108 & 2 & Oct 30 & 2.47 & 2.11 & 9.0 \\
-    1160 & 1 & Nov 1 & 2.47 & 2.16 & 8.9 \\
-    1161 & 1 & Nov 6 & 2.69 & 2.21 & 8.8 \\
-    1161 & 2 & Nov 7 & 2.62 & 2.22 & 8.9 \\
-    1161 & 3 & Dec 1 & 2.99 & 2.32 & 10.0 \\
-    1161 & 4 & Dec 7 & 2.95 & 2.33 & 10.4 \\
-    1111 & 2 & Dec 7 & 2.89 & 2.33 & 10.4 \\
-    1161 & 5 & Dec 22 & 3.04 & 2.29 & 8.7 \\}
-\newcommand{\ModelRows}{Adopted & 4.5 & 6.5 & 0.37 & 3.4 & 2.33 \\
-    Ideal pupil lens & -- & -- & 0.42 & 4.9 & 2.62 \\
-    Dark shadows & 4.5 & 7.6 & 0.35 & 4.8 & 4.10 \\
-    Weak smoothing & 4.5 & 14.2 & 0.45 & 8.7 & 1.78 \\}
+\newcommand{\VisitRows}{1101 & 1 & Oct 1 & 2.93 & 2.47 & 56.9 \\
+    1101 & 4 & Oct 11 & 1.92 & 1.79 & 55.6 \\
+    1101 & 5 & Oct 14 & 1.80 & 1.74 & 53.1 \\
+    1107 & 1 & Oct 21 & 1.81 & 1.75 & 51.2 \\
+    1107 & 2 & Oct 22 & 1.78 & 1.81 & 51.1 \\
+    1107 & 3 & Oct 25 & 1.84 & 1.69 & 50.4 \\
+    1108 & 1 & Oct 29 & 1.66 & 1.69 & 13.0 \\
+    1108 & 2 & Oct 30 & 1.68 & 1.69 & 9.5 \\
+    1160 & 1 & Nov 1 & 1.63 & 1.73 & 9.5 \\
+    1161 & 1 & Nov 6 & 1.85 & 1.76 & 9.4 \\
+    1161 & 2 & Nov 7 & 1.76 & 1.76 & 9.6 \\
+    1161 & 3 & Dec 1 & 1.96 & 1.81 & 10.6 \\
+    1161 & 4 & Dec 7 & 1.94 & 1.81 & 11.0 \\
+    1111 & 2 & Dec 7 & 1.89 & 1.81 & 11.0 \\
+    1161 & 5 & Dec 22 & 2.04 & 1.78 & 9.4 \\}
+\newcommand{\ModelRows}{Adopted & 1.6 & 4.3 & 0.31 & 2.8 & 1.81 \\
+    Perfect defocus lenses & 1.7 & 4.4 & 0.31 & 2.9 & 2.26 \\
+    Ideal pupil lens & -- & -- & 0.35 & 4.3 & 2.21 \\
+    Dark shadows & 1.7 & 6.0 & 0.30 & 3.7 & 3.49 \\
+    Weak smoothing & 1.5 & 11.6 & 0.40 & 7.2 & 1.58 \\}

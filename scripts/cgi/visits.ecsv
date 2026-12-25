@@ -7,7 +7,7 @@
 # - {name: flat_state, datatype: int64}
 # - {name: role, datatype: string}
 # meta: !!omap
-# - comments: ['n_states: mirror states in the visit', 'flat_state: the one without pokes', 'calibration: fits the distances and blur',
+# - comments: ['n_states: mirror states in the visit', 'flat_state: the one without pokes', 'calibration: fits the distances and blur, and with the next one the lens maps',
 #       'evaluation: never used in the calibration']
 # schema: astropy-2.0
 visit date n_states flat_state role
@@ -15,7 +15,7 @@ visit date n_states flat_state role
 0110103004002001001 2026-10-11 2 1 evaluation
 0110104005002001001 2026-10-14 2 1 evaluation
 0110701001002002001 2026-10-21 3 1 evaluation
-0110702002002001001 2026-10-22 2 1 evaluation
+0110702002002001001 2026-10-22 2 1 "lens maps"
 0110701003002001001 2026-10-25 3 1 evaluation
 0110801001001001001 2026-10-29 1 0 evaluation
 0110801002001001001 2026-10-30 1 0 evaluation

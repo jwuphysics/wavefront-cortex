@@ -7,6 +7,7 @@ them, so the fit drifts slowly. An exposure that was left out shows how much the
 
 import argparse
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 from astropy.table import Table
@@ -45,7 +46,10 @@ def main() -> None:
     row = visits[visits["role"] == "calibration"][0]
     path, state = fetch_visit(row["visit"], args.directory), int(row["flat_state"])
     images = read_state(path, state, FITTED_EXPOSURES)
-    fit = FieldFit(images, CgiNetwork(trace_aperture(read_state(path, state)[0]), images[0]))
+    # The lens maps would hide errors of the focal lengths, because they include focus.
+    adopted = replace(CgiCalibration(), lens_maps=None)
+    aperture = trace_aperture(read_state(path, state)[0], calibration=adopted)
+    fit = FieldFit(images, CgiNetwork(aperture, images, adopted))
     fit.align()
     for _ in range(5):
         fit.update(FIRM, 15, solve_low_orders=True)
@@ -59,7 +63,7 @@ def main() -> None:
     print(f"pupil lens:       {joint.pupil_lens_shift_mm:.2f} mm, axis at {offset}")
     print(f"beam diameter:    {joint.beam_diameter_percent:+.3f}% from the prescription")
     print(f"focal lengths:    {focal}% from the prescription")
-    for name, calibration in (("adopted", CgiCalibration()), ("joint fit", joint)):
+    for name, calibration in (("adopted", adopted), ("joint fit", joint)):
         fitted, left_out = try_calibration(path, state, calibration)
         print(f"{name:10s} chi2 {fitted:.3f}, left out {left_out:.3f}", flush=True)
 

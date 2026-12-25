@@ -49,8 +49,8 @@ The Roman Coronagraph Instrument (CGI) measures its wavefront by phase retrieval
 telescope pupil and four defocused images of a star. We write the forward model for these images as a
 neural network whose weights are computed from the optical prescription. Flight images calibrate what the
 prescription does not contain: five numbers for the alignment and the detector, a delay in the readout,
-and the aberration of each defocus lens. In all \PokedStates{} mirror states that we held out for this
-test, the lens aberrations improve the prediction of a pupil image that was not fitted. From two visits
+and the aberration of each defocus lens. Including these aberrations improves the prediction of a pupil
+image that was not fitted, in all \PokedStates{} mirror states held out for this test. From two visits
 half an hour apart, we find a random error of \RepeatLow\,nm RMS per visit at the scales that the
 deformable mirrors control. This error makes speckles with a mean contrast of $\ContrastRepeat$ between 3
 and 9\,$\lamD$, about \ContrastRatio{} times fainter than the speckles before correction and less than half as
@@ -78,7 +78,7 @@ same approach to CGI.
 
 The unknown is the complex field $U$ at the last pupil before the detector, which carries the
 aberrations of the telescope and of all optics up to that point. Each lens images this field
-differently, but all of them can be described by a ray matrix. A ray that leaves the pupil at height $x$
+differently (Figure~\ref{fig:retrieval}), but all of them can be described by a ray matrix. A ray that leaves the pupil at height $x$
 and angle $\theta$ reaches the detector at $y = Ax + B\theta$, and the image is then the pupil field,
 magnified by $A$ and propagated through free space by $z = B/A$,
 \begin{equation}
@@ -115,17 +115,17 @@ leaves this out. A phase on one plane near the lens reproduces all traced rays t
 pixel, so we compute the pupil image in two propagation steps with this phase in between. The spherical
 aberration of the defocus lenses is ten times weaker, and we neglect it.
 
-The surfaces of each defocus lens also have small errors, which the prescription does not contain. We
-describe them by a map of optical path for each lens, a sum of Zernike polynomials of orders 2 to 14, and
-compute the defocused images in two steps as well. The maps stay in place on the glass. When the star
-falls on another part of the detector, its light crosses the lens at another place, so the network moves
-the map across the beam by the same distance.
+Each defocus lens also has small surface errors of its own, which the prescription does not contain. We
+describe them by a map of the extra optical path across the lens, a sum of Zernike polynomials of orders 2
+to 14, and compute the defocused images in two steps as well. These lens maps are fixed to the glass. When
+the star falls on another part of the detector, its light crosses the lens at another place, and the
+network shifts the map relative to the beam.
 
 In total, the propagation takes \Weights{} weights, all of them computed. A detector layer then sums
 $|F|^2$ over three wavelengths in filter 1B (574.5\,nm), integrates it over the pixels, and blurs it by
-charge diffusion and by the motion of the star. It also delays part of the charge. A few percent of the
-charge in each pixel arrives in the pixels that are read out next, and the image gains a faint trail that
-decays over 2.5 pixels.
+charge diffusion and by the motion of the star. It also includes a delay in the readout. Part of the
+charge in each pixel arrives with the pixels that are read out next, which leaves a faint trail that falls
+by a factor of $e$ every 2.5 pixels.
 
 \subsection{Data and calibration}
 
@@ -141,8 +141,8 @@ flux.
   \centering
   \caption{The unpoked state of each visit. F and L are the mean $\chisq$ per pixel of the defocused
   images in the fitted and the left-out exposures. $W$ is the RMS wavefront error in nanometers below 23
-  cycles per pupil, without tilt and focus. Program 1161, pass~4 was used for calibration, and Program 1107,
-  pass~2 for the lens maps.}
+  cycles per pupil, without tilt and focus. Program 1161, pass~4 and Program 1107, pass~2 were used for
+  calibration, and all other visits are held out.}
   \label{tab:visits}
   \small
   \setlength{\tabcolsep}{5pt}
@@ -160,6 +160,14 @@ every frame contains the same fixed pattern, with a standard deviation of 66 ele
 measure this pattern from 200 dark frames and subtract it, which leaves the unlit parts of the detector
 within 10 electrons of zero, or 0.1\% of the brightness of the pupil.
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{lenses.pdf}
+  \caption{Measured aberration of each defocus lens across the beam, relative to the mean of the four lenses
+  and without tilt.}
+  \label{fig:lenses}
+\end{figure}
+
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{accuracy.pdf}
@@ -172,9 +180,9 @@ within 10 electrons of zero, or 0.1\% of the brightness of the pupil.
   \label{fig:accuracy}
 \end{figure*}
 
-We first calibrate five numbers with the unpoked state of Program 1161, pass~4, for perfect defocus
-lenses. Relative to the prescription, the defocus lenses are 2.0\,mm closer to the detector, level with the lens used for
-imaging, and the pupil lens is 1.6\,mm closer. The axis of the pupil lens misses the middle of the beam
+We first calibrate five numbers with the unpoked state of Program 1161, pass~4, assuming perfect defocus
+lenses. Relative to the prescription, the defocus lenses are 2.0\,mm closer to the detector, level with
+the lens used for imaging, and the pupil lens is 1.6\,mm closer. The axis of the pupil lens misses the middle of the beam
 by 0.15 pupil radii in one direction and by zero in the other. The computed size of the pupil image then
 agrees with the measured size to 0.1\%. The fifth number is the variance of the charge diffusion,
 0.32\,pixels$^2$. The left-out exposure is predicted best close to these values, at shifts of
@@ -188,26 +196,20 @@ lengths. If we fit these as well, they come out 0.05--0.11\% longer than prescri
 $-1.8$\,mm. Because $\chisq$ of the left-out exposure improves by only 1\%, we keep the prescribed focal
 lengths.
 
-The trail of delayed charge shows directly in the pupil images, behind the edges of the shadows. It holds
-3--4\% of the charge until October 22 and 10--11\% from October 25 on, and the gain settings in the image
-headers changed between these dates. The left-out exposure is predicted best with \BestDelay\%, so for the
-later visits we adopt \DelayAfter\%, between the two estimates, and for the earlier ones \DelayBefore\%.
+The delayed charge shows directly in the pupil images, as a trail inside the shadow of the secondary
+mirror. The trail holds 3--4\% of the charge until October 22 and 10--11\% from October 25 on. Between these
+dates, the gain settings in the image headers also changed. For the earlier visits we adopt \DelayBefore\%.
+For the later ones we adopt \DelayAfter\%, because the left-out exposure of Program 1161, pass~4 is
+predicted best with a smaller fraction, \BestDelay\%.
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\columnwidth]{lenses.pdf}
-  \caption{Measured aberration of each defocus lens across the beam, relative to the mean of the four lenses
-  and without tilt.}
-  \label{fig:lenses}
-\end{figure}
-
-The lens maps are fitted last, to the defocused images of two unpoked states: the same one, and that of
-Program 1107, pass~2, whose wavefront differs from it by 50\,nm RMS. A pupil field can adapt to wrong maps
-and hide their error, so we fit the four maps and both fields together. An aberration that all four lenses
-share looks like an aberration of the telescope, and only the differences between the lenses can be
-measured. They are \MapSizes\,nm RMS across the beam (Figure~\ref{fig:lenses}), similar in size to the
-errors that JPL measured on the ground. This fit does not use the pupil images, so they can test the maps
-(Section~\ref{sec:models}). The \NStates{} states of the other 13 visits are held out from all calibration.
+We fit the lens maps last, to the defocused images of the unpoked states of Program 1161, pass~4 and
+Program 1107, pass~2, whose wavefronts differ by 50\,nm RMS. Because a pupil field can adapt to
+wrong lens maps and hide their error, we fit the four maps and both fields together. An aberration that all
+four lenses share looks like an aberration of the telescope, so the images determine only the differences
+between the lenses. Relative to their mean, the maps are \MapSizes\,nm RMS across the beam
+(Figure~\ref{fig:lenses}), similar in size to the errors that JPL measured on the ground. The pupil images
+are not part of this fit, so they can test the lens maps (Section~\ref{sec:models}). The \NStates{} states of
+the other 13 visits are held out from all calibration.
 
 \subsection{Phase retrieval}
 
@@ -217,17 +219,16 @@ six minutes on one CPU core. Figure~\ref{fig:retrieval} shows one of the held-ou
 
 Structure finer than about 80 cycles per pupil barely shows in the images, so a prior has to smooth it.
 We use the power spectrum of polished optics, which falls steeply toward fine scales, at the level that
-the retrieved maps show at 40--60 cycles per pupil.
+the retrieved wavefront and amplitude show at 40--60 cycles per pupil.
 
 Because the dark has been subtracted, we fit no background. Although the unlit detector is within 0.1\%
 of zero, a free background settles at $-1$\% of the brightness of the pupil (or $-4$\% with weak
-smoothing), where it hides light that noise in the maps spreads over the detector. We are less strict
+smoothing), where it hides light that noise in the retrieved field spreads over the detector. We are less strict
 with the shadows of the secondary mirror and its supports. Phase retrieval usually assumes that they are
 dark, whereas we allow light in them. We do not believe that this light is real. In the central shadow,
 the pupil images show only \ShadowObserved\% of the brightness of the pupil, yet the fits place
-\ShadowFitted\% there. The light
-stands in for effects that our model lacks, and without it $\chisq$ is much larger and fine structure in the wavefront is worse (Section~\ref{sec:models},
-Table~\ref{tab:models}).
+\ShadowFitted\% there. The light stands in for effects that our model lacks, and without it $\chisq$ is much
+larger and fine structure in the wavefront is worse (Section~\ref{sec:models}, Table~\ref{tab:models}).
 
 \section{Results}
 
@@ -247,8 +248,8 @@ In ground tests, repeated measurements with CGI's own phase-retrieval software a
 all scales, against a requirement of 15\,nm \citep{Poberezhskiy2025}. Most of that is noise at high
 spatial frequency, and for smooth aberrations the largest difference was 3.2\,nm \citep{Marx2024}. The
 random error of one of our visits is \RepeatAll\,nm over all scales and \RepeatZernike\,nm below 3 cycles
-per pupil. The comparison is indirect, because the star, the signal, and the state of the instrument differ, and we
-have not run JPL's software on the flight data.
+per pupil. The comparison is indirect, because the star, the signal, and the state of the instrument
+differ, and we have not run JPL's software on the flight data.
 
 \subsection{Contrast}
 
@@ -271,10 +272,9 @@ every optic and shares no code with ours. With ideal lenses, the network recover
 errors of the lenses that JPL measured on the ground. If the network assumes perfect defocus lenses, its
 errors rise to \SimLensLow{} and \SimLensMid\,nm. Lens maps fitted to the simulated images lower $\chisq$ of
 the left-out exposure from \ChiSimLens{} to \ChiSimMaps, but the errors of the wavefront only to
-\SimMapsLow{} and \SimMapsMid\,nm. The maps therefore make the model of the images better, but the absolute
-wavefront hardly more accurate. Much of what remains is the
-aberration that the lenses share, which looks like an aberration of the telescope but does not change with
-time.
+\SimMapsLow{} and \SimMapsMid\,nm. Although the lens maps make the predicted images better, they hardly
+improve the absolute wavefront. Much of the remaining error is the aberration that the lenses share, which
+looks like an aberration of the telescope but does not change with time.
 
 \subsection{Tests of the model}
 \label{sec:models}
@@ -306,13 +306,13 @@ identified (Section~\ref{sec:limitations}).
 \end{table}
 
 The pupil image tests the lens maps, because its light does not pass the defocus lenses and the maps were
-fitted without it. We fitted only the four defocused images of the \PokedStates{} held-out states with
-poked actuators, and predicted the pupil image from the retrieved field. At 40--60 cycles per pupil, the
-maps raise the correlation of the prediction with the observed image in all of these states, from
-\PokedPerfect{} to \PokedMaps{} on average. The maps also behave as errors of
-the lenses should. In \MovedStates{} of these states, the beam crosses the lenses more than 0.05 pupil
-radii away from its place in the calibration. Maps that stay on the glass then reach a mean correlation of
-\MovedOnGlass, but maps that move with the beam only \MovedWithBeam.
+fitted without it. For the \PokedStates{} held-out states with poked actuators, we fitted only the four
+defocused images and predicted the pupil image from the retrieved field. The lens maps raise the
+correlation between the predicted and the observed image at 40--60 cycles per pupil in all of these states,
+from \PokedPerfect{} to \PokedMaps{} on average. They also behave as errors of the lenses should. In
+\MovedStates{} of these states, the beam crosses the lenses more than 0.05 pupil radii away from its place in
+the calibration. If the lens maps move with the beam, the mean correlation in these states is
+\MovedWithBeam. If they stay on the glass, it is \MovedOnGlass, and it is higher in each of them.
 
 An ideal pupil lens, even at the distance that suits it best, predicts new exposures worse than the
 adopted model (Table~\ref{tab:models}). It also predicts the pupil image worse. In four held-out visits,
@@ -320,15 +320,15 @@ the correlation is \PupilTraced{} with the adopted model and \PupilIdeal{} with 
 
 With much weaker smoothing, $\chisq$ of the left-out exposures falls to \ChiWeak, but over all scales the
 error of the wavefront more than doubles, both in the simulations and between the repeated visits. The
-maps can absorb errors that repeat in every exposure, and they then predict new exposures well without
-being right. This is why we judge the smoothing by the simulations and the repeated visits instead.
+retrieved field can absorb errors that repeat in every exposure, and it then predicts new exposures well
+without being right. This is why we judge the smoothing by the simulations and the repeated visits instead.
 
 The poked actuators test the scale of the retrieved wavefront, which follows from the prescription.
 Projected through the pupil lens, their spacing is \PokeMaps{} of the spacing measured on the ground. Raw
 pupil images, where strong pokes show directly, give \PokeImages. The calibration, which did not use the
 pokes, predicts \PokeDistances{} from our distance for the pupil lens and the distance and air gap that JPL
-needed on the ground. The scale is therefore right to 0.2\%. An error of 0.2\,mm in the distance to the
-detector would explain the rest.
+needed on the ground. The scale of the retrieved wavefront is therefore right to 0.2\%. An error of
+0.2\,mm in the distance from the defocus lenses to the detector would explain the difference.
 
 Each mirror state also begins with images in focus, which the retrieval does not use. In the
 \FocusStates{} held-out states of Programs 1101 and 1107, where the wavefront error exceeds 50\,nm RMS, the
@@ -348,11 +348,11 @@ share cannot be told from one of the telescope. In simulations with lens errors,
 We have not identified the effect that keeps $\chisq$ above its value in simulations. The residuals are
 alike in all visits, and between visits they move \OriginRatio{} times as far as the star, whereas errors
 of the detector would stay in place and fine structure on the first defocus lens would move four times as
-far. This does not exclude smooth errors of the lenses that our maps miss. We also varied the geometry, the bandwidth, and the detector's response, but none of this explains
-the residuals.
+far. This test does not exclude smooth errors that the lens maps miss. We also varied the geometry, the
+bandwidth, and the detector's response, but none of this explains the residuals.
 
 Tilt is degenerate with pointing, and focus nearly so with the distance to the detector, so we remove
-both before comparing maps. At the finest scales, beyond about 80 cycles per pupil, the prior dominates.
+both before comparing wavefronts. At the finest scales, beyond about 80 cycles per pupil, the prior dominates.
 
 Finally, the speckle contrast is for mirrors in their nominal shape. Predicting a dark hole would also
 need models of the masks and mirrors.

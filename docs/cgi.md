@@ -30,9 +30,8 @@ result.field.complex_field(aperture)  # field at the last pupil
 result.chi2  # one value per lens
 ```
 
-The network includes the measured aberrations of the defocus lenses. With perfect
-lenses, a retrieval is twice as fast, and the wavefront changes by 1.5 nm RMS below 23 cycles per
-pupil:
+The network includes the measured aberrations of the defocus lenses. Without them, a retrieval is
+twice as fast, but the wavefront below 23 cycles per pupil changes by 1.5 nm RMS:
 
 ```python
 from dataclasses import replace
@@ -49,8 +48,9 @@ angular separation.
 
 Errors of the retrieved wavefront in nanometers RMS. The random error comes from two visits half an
 hour apart (Program 1161, pass 4 and Program 1111), as their difference divided by √2. The other
-columns are from images simulated with JPL's diffraction model. The deformable mirrors control
-scales up to 23 cycles per pupil.
+columns are from images simulated with JPL's diffraction model. For the last column, the aberrations
+of the defocus lenses were measured from the simulated images, as in flight. The deformable mirrors
+control scales up to 23 cycles per pupil.
 
 | Scales (cycles per pupil) | Random error of one visit | Simulated, ideal lenses | Simulated, lens errors from ground tests |
 |---|---|---|---|
@@ -67,26 +67,28 @@ Mean contrast between 3 and 9 λ/D:
 | Dark hole measured on β Carinae (Program 1118) | 3.7 × 10⁻⁸ |
 
 In 26 held-out mirror states, the mean χ² per pixel is 1.92 for the fitted exposures and 1.83 for
-exposures that were left out. With perfect defocus lenses, these values are 2.72 and 2.23. Simulated
-images give 1.16 for a new exposure with ideal lenses, and 1.30 with the lens errors.
+exposures that were left out. If the network assumes perfect defocus lenses, these values are 2.72
+and 2.23. For simulated images, the value for a new exposure is 1.16 with ideal lenses and 1.30 with
+the lens errors.
 
-The aberrations of the defocus lenses were measured without the pupil images, which therefore test
-them. If the wavefront is retrieved from the four defocused images alone, it predicts the fine
-structure of the pupil image (40–60 cycles per pupil) with a mean correlation of 0.74, compared with
-0.65 for perfect lenses. The correlation rises in all 13 held-out states with pokes.
+The pupil images test the aberrations of the defocus lenses, which were measured without them. In
+the 13 held-out states with pokes, the wavefront was retrieved from the four defocused images alone.
+The pupil image that it predicts has a mean correlation of 0.74 with the observed one at 40–60 cycles
+per pupil, compared with 0.65 for perfect lenses. The correlation rises in every state.
 
 ## Limitations
 
 - The absolute wavefront is less certain than its changes, because an aberration that all defocus
   lenses share looks like an aberration of the telescope. In simulations, the error below 3 cycles
-  per pupil is 1.1 nm, where we retrieve 3.1 nm in flight. The lens maps make the predicted images
-  better, but they hardly change this error.
+  per pupil is 1.1 nm, where we retrieve 3.1 nm in flight. Although the measured lens aberrations
+  make the predicted images better, they hardly improve the absolute wavefront.
 - χ² for new exposures is higher in flight than in simulations with realistic lens errors. We have
   not found the cause. The residuals are alike in all visits and move with the star's image, unlike
-  errors of the detector or fine structure on a lens. They could still come from smooth errors that
-  the lens maps do not describe.
+  errors of the detector or fine structure on a lens. They could still come from smooth lens errors
+  that our measurement misses.
 - The spacing of poked actuators is 0.2% smaller in the retrieved wavefronts than in raw pupil
-  images. An error of 0.2 mm in the distance to the detector would explain this.
+  images. An error of 0.2 mm in the distance from the defocus lenses to the detector would explain
+  this.
 - The fits place light in the shadows of the secondary mirror and its supports. The pupil images show
   that this light is not real. It stands in for effects that the model lacks.
 - Tilt is degenerate with pointing, and focus nearly so with the distance to the detector.

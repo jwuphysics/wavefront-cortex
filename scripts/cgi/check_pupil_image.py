@@ -24,10 +24,11 @@ from wavefront_cortex.cgi import (
     trace_aperture,
 )
 from wavefront_cortex.cgi.linear import fit_flux
+from wavefront_cortex.cgi.solver import FIRM, POLISHED
 
 VISITS = (
     "0116101004001001001",
-    "0110702002002001001",
+    "0110701003002001001",
     "0110801002001001001",
     "0116001001001001001",
     "0116101005001001001",
@@ -36,6 +37,9 @@ VISITS = (
 
 BANDS = ((9, 23), (23, 40), (40, 60), (60, 80))
 IDEAL_SHIFTS_MM = np.arange(-1.0, 2.6, 0.5)
+
+# Fits converge more slowly without the pupil image.
+SCHEDULE = ((FIRM, 5, 15), (POLISHED, 12, 40))
 
 
 def correlate(image, model: np.ndarray, radius_px: float) -> list[float]:
@@ -60,7 +64,7 @@ def test_visit(path: Path) -> tuple[list[float], list[float]]:
     """Fit the defocused images of one visit, and compare the predicted pupil images."""
     images = read_state(path, find_unpoked_state(path))
     network = CgiNetwork(trace_aperture(images[0]), images)
-    field = retrieve(images[1:], network).field
+    field = retrieve(images[1:], network, schedule=SCHEDULE).field
 
     radius_px = network.aperture.radius_px
     calibrated = correlate(images[0], network.predict("PUPIL", field), radius_px)

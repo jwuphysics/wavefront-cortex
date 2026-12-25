@@ -109,15 +109,6 @@ def test_backward_pass_through_a_map_is_adjoint(network, state, rng, curvature):
         assert np.vdot(pushed, image) == pytest.approx(expected, rel=1e-3)
 
 
-def test_products_approximate_the_map(network, state):
-    for lens in DEFOCUS_LENSES:
-        (path,) = network.paths(lens, state, curvature=True)
-        full = path.layer.full
-        exact, ideal = full.forward(path.field), full.ideal.forward(path.field)
-        error = np.linalg.norm(path.focal - exact)
-        assert error < 0.5 * np.linalg.norm(ideal - exact)
-
-
 def test_zero_maps_are_perfect_lenses(network, state):
     perfect = network.with_calibration(replace(network.calibration, lens_maps=None))
     maps = network.calibration.lens_maps

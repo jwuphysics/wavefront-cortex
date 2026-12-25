@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .lens_maps import LensMaps
 
@@ -11,9 +11,10 @@ from .lens_maps import LensMaps
 class CgiCalibration:
     """Departures of the instrument from JPL's optical prescription.
 
-    The defaults come from the unpoked state of Program 1161, pass 4 (visit
-    0116101004001001001). The beam diameter and the focal lengths keep their prescribed values.
-    They are here to test the prescription.
+    The default numbers come from the unpoked state of Program 1161, pass 4 (visit
+    0116101004001001001), and the default lens maps from the same state and that of Program
+    1107, pass 2. The beam diameter and the focal lengths keep their prescribed values. They
+    are here to test the prescription.
 
     Attributes
     ----------
@@ -40,8 +41,8 @@ class CgiCalibration:
         Fraction of the charge in each pixel that is read out late. The default looks up the
         value for the date of the images, in `wavefront_cortex.cgi.readout`.
     lens_maps : LensMaps, optional
-        Aberrations of the individual defocus lenses. The default is perfect lenses. Use
-        ``LensMaps.measured()`` for the maps from flight data.
+        Aberrations of the individual defocus lenses. The default is the maps from flight data.
+        ``None`` is for perfect lenses, which make a retrieval two to three times faster.
     """
 
     detector_shift_mm: float = -2.0
@@ -52,7 +53,7 @@ class CgiCalibration:
     beam_diameter_percent: float = 0.0
     focal_length_percent: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     delayed_charge: float | None = None
-    lens_maps: LensMaps | None = None
+    lens_maps: LensMaps | None = field(default_factory=LensMaps.measured)
 
     @classmethod
     def ideal(cls) -> CgiCalibration:
@@ -64,4 +65,5 @@ class CgiCalibration:
             charge_diffusion_px2=0.0,
             pupil_lens_aberration=0.0,
             delayed_charge=0.0,
+            lens_maps=None,
         )

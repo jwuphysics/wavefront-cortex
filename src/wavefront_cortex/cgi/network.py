@@ -45,7 +45,6 @@ from .propagation import (
     IdealLensLayer,
     LensLayer,
     MappedLensLayer,
-    SeparableLensLayer,
     ideal_lens_layer,
     lens_layer,
     mapped_lens_layer,
@@ -59,9 +58,6 @@ OVERSAMPLE = 2
 # The curvature of the fit needs the same sampling as the images wherever fringes or edges
 # are finer than two pixels. Anything coarser stalls the solver.
 _CURVATURE_OVERSAMPLE = dict(zip(LENSES, (2, 2, 2, 1, 1), strict=True))
-
-# Products of row and column factors that stand for a lens map in the curvature.
-_CURVATURE_PRODUCTS = 3
 
 
 @dataclass(frozen=True)
@@ -114,7 +110,7 @@ class LightPath:
         Amplitude that turns when the wavefront changes, or 1 in the shadows.
     focal : ndarray
         Field at the detector.
-    layer : LensLayer, IdealLensLayer, MappedLensLayer, or SeparableLensLayer
+    layer : LensLayer, IdealLensLayer, or MappedLensLayer
         Propagation weights.
     wavenumber : float
         Phase change per nanometer of wavefront.
@@ -126,7 +122,7 @@ class LightPath:
     phasor: np.ndarray
     lever: np.ndarray
     focal: np.ndarray
-    layer: LensLayer | IdealLensLayer | MappedLensLayer | SeparableLensLayer
+    layer: LensLayer | IdealLensLayer | MappedLensLayer
     wavenumber: float
     weight: float
 
@@ -242,13 +238,12 @@ class CgiNetwork:
             radii = self._weights[lens][0][2].radii
             points = radii[:, None] + row, radii[None, :] + column
             path_nm = self.calibration.lens_maps.path_nm(lens, *points)
-            self._weights[lens] = [
-                (*band, layer.with_path(path_nm)) for *band, layer in self._weights[lens]
-            ]
-            self._curvature_weights[lens] = [
-                (*band, layer.full.with_path(path_nm).simplify(_CURVATURE_PRODUCTS))
-                for *band, layer in self._curvature_weights[lens]
-            ]
+            # The curvature needs the maps as well. A simplified version, a sum of a few
+            # products of row and column factors, stalls fits without the pupil image.
+            for weights in (self._weights, self._curvature_weights):
+                weights[lens] = [
+                    (*band, layer.with_path(path_nm)) for *band, layer in weights[lens]
+                ]
 
     def _build(self, lens: str, curvature: bool = False) -> list[tuple]:
         # The pupil image has barely propagated, so its fringes do not depend on wavelength.
@@ -273,8 +268,6 @@ class CgiNetwork:
             elif self.calibration.lens_maps is not None and not is_pupil:
                 glass_m = distance_to_glass(lens)
                 layer = mapped_lens_layer(matrix, glass_m, self._beam_radius_m, *settings[:4])
-                if curvature:
-                    layer = layer.simplify(_CURVATURE_PRODUCTS)
             else:
                 layer = ideal_lens_layer(matrix, *settings)
             built.append((wavelength_m, float(weight), layer))

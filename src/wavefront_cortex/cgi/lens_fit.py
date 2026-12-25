@@ -34,6 +34,42 @@ def expected_size_nm(order: int) -> np.ndarray:
     )
 
 
+def measure_lens_maps(
+    fits: list[FieldFit],
+    beam: np.ndarray,
+    orders: tuple[int, ...] = (6, 10, 14),
+    n_iterations: int = 4,
+) -> LensMaps:
+    """Fit the maps, starting from perfect lenses and adding finer terms in stages.
+
+    Parameters
+    ----------
+    fits : list of FieldFit
+        One fit per visit, with a field that was retrieved for perfect lenses. The fits are
+        updated.
+    beam : ndarray, shape (4, 2)
+        Place of the beam on the lenses that the maps refer to, from
+        `wavefront_cortex.cgi.lens_maps.locate_beam`.
+    orders : tuple of int
+        Highest Zernike order of each stage.
+    n_iterations : int
+        Iterations in each stage.
+    """
+    coefficients = np.zeros((len(DEFOCUS_LENSES), 0))
+    for order in orders:
+        missing = len(list_terms(order)) - coefficients.shape[1]
+        maps = LensMaps(np.pad(coefficients, ((0, 0), (0, missing))), beam)
+        for fit in fits:
+            fit.network = fit.network.with_lens_maps(maps)
+        joint = LensMapFit(fits)
+        for _ in range(n_iterations):
+            if not joint.update():
+                break
+        coefficients = joint.maps.coefficients_nm
+        logger.info("maps of order %d: chi2 = %s", order, np.round(joint.chi2(), 3))
+    return joint.maps
+
+
 class LensMapFit:
     """Lens maps and pupil fields of a joint fit in progress.
 
@@ -218,7 +254,7 @@ def _differentiate_map(part: LinearProblem, index: int) -> tuple[list[np.ndarray
         pull = pull - 2 * path.weight * path.wavenumber * product
 
     (path,), response = part.fast[index]
-    layer = path.layer.full
+    layer = path.layer
     turned = 1j * np.float32(path.wavenumber) * _light_on_glass(layer, path.field)
     radii = layer.radii[:, None] + row, layer.radii[None, :] + column
     columns, gradient = [], []

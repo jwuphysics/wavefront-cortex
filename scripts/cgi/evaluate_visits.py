@@ -11,7 +11,6 @@ from astropy.table import Table
 from wavefront_cortex.cgi import (
     CgiCalibration,
     CgiNetwork,
-    LensMaps,
     fetch_visit,
     read_field,
     read_state,
@@ -73,11 +72,14 @@ def main() -> None:
         help="assume that no light enters the shadows, and fit only the states without pokes",
     )
     parser.add_argument(
-        "--lens-maps", action="store_true", help="include the aberrations of the lenses"
+        "--perfect-lenses",
+        action="store_true",
+        help="leave out the aberrations of the defocus lenses",
     )
     args = parser.parse_args()
-    lens_maps = LensMaps.measured() if args.lens_maps else None
-    calibration = replace(CgiCalibration(), lens_maps=lens_maps)
+    calibration = CgiCalibration()
+    if args.perfect_lenses:
+        calibration = replace(calibration, lens_maps=None)
     args.output.mkdir(parents=True, exist_ok=True)
 
     visits = Table.read(VISITS)

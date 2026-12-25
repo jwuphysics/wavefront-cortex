@@ -61,7 +61,10 @@ def main() -> None:
     visits = Table.read(VISITS)
     row = visits[visits["role"] == "calibration"][0]
     path, state = fetch_visit(row["visit"], args.directory), int(row["flat_state"])
-    adopted = replace(CgiCalibration(), delayed_charge=delayed_fraction(row["date"]))
+    # The lens maps are measured after these numbers, and depend on them.
+    adopted = replace(
+        CgiCalibration(), delayed_charge=delayed_fraction(row["date"]), lens_maps=None
+    )
     todo = [(term, step) for term in TERMS for step in STEPS[term.name] if step != 0]
     with ProcessPoolExecutor(args.workers) as pool:
         reference = pool.submit(try_calibration, path, state, adopted)

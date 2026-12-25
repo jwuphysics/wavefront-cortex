@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 import numpy as np
-from scipy.sparse.linalg import svds
 from scipy.special import erf, fresnel
 
 from .aberration import LensPhase
@@ -225,62 +224,6 @@ class MappedLensLayer:
     def back_to_glass(self, focal: np.ndarray) -> np.ndarray:
         """Apply the adjoint of `from_glass`."""
         return self.rows.conj().T @ focal @ self.columns.conj()
-
-    def simplify(self, n_products: int) -> SeparableLensLayer:
-        """Replace the map by a few products of row and column factors, which are faster.
-
-        The factors come from a singular value decomposition that favors the well-lit part of
-        the lens.
-        """
-        if not self.change.any():
-            return SeparableLensLayer(self.ideal.rows[None], self.ideal.columns[None], self)
-        faint = np.exp((1.1 - np.abs(self.radii)) / 0.3)
-        weight = np.clip(faint, 0.03, 1)
-        weighted = self.change * np.outer(weight, weight)
-        left, size, right = svds(weighted, k=n_products, v0=np.ones(len(weight)))
-        factors = (
-            left * np.sqrt(size) / weight[:, None],
-            right.T * np.sqrt(size) / weight[:, None],
-        )
-        rows, columns = (
-            [ideal, *((onward * factor) @ self.onto_glass for factor in side.T)]
-            for ideal, onward, side in zip(
-                (self.ideal.rows, self.ideal.columns),
-                (self.rows, self.columns),
-                factors,
-                strict=True,
-            )
-        )
-        return SeparableLensLayer(
-            np.stack(rows).astype(np.complex64), np.stack(columns).astype(np.complex64), self
-        )
-
-
-@dataclass(frozen=True)
-class SeparableLensLayer:
-    """Weights of a lens whose aberration is a sum of products of row and column factors.
-
-    Attributes
-    ----------
-    rows, columns : ndarray of complex64, shape (n_products, n_samples, n_pupil)
-        From the pupil to the detector, one pair for each product.
-    full : MappedLensLayer
-        The layer that this one approximates.
-    """
-
-    rows: np.ndarray
-    columns: np.ndarray
-    full: MappedLensLayer
-
-    def forward(self, pupil: np.ndarray) -> np.ndarray:
-        """Carry a field from the pupil to the detector."""
-        pairs = zip(self.rows, self.columns, strict=True)
-        return sum(rows @ (pupil @ columns.T) for rows, columns in pairs)
-
-    def adjoint(self, focal: np.ndarray) -> np.ndarray:
-        """Apply the adjoint of `forward`."""
-        pairs = zip(self.rows, self.columns, strict=True)
-        return sum(rows.conj().T @ (focal @ columns.conj()) for rows, columns in pairs)
 
 
 def ideal_lens_layer(

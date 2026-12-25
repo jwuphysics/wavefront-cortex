@@ -4,6 +4,10 @@ The images come from roman_preflight_proper, which propagates light through ever
 its measured surface errors. It shares the lens shapes and distances with this package, but no
 code. Install it and PROPER from https://sourceforge.net/projects/cgisim. Making the images
 takes about fifteen minutes, so they are saved and reused.
+
+With ``--fit-maps``, the script first measures maps of the defocus lenses from the simulated
+images, as with the flight images. The error of the wavefront then shows how much such maps can
+correct.
 """
 
 import argparse
@@ -19,6 +23,7 @@ from scipy.ndimage import map_coordinates
 from wavefront_cortex.cgi import (
     CgiCalibration,
     CgiNetwork,
+    LensMaps,
     StarImage,
     read_state,
     retrieve,
@@ -32,9 +37,11 @@ from wavefront_cortex.cgi.instrument import (
     PUPIL_DIAMETER_M,
     ray_matrix,
 )
+from wavefront_cortex.cgi.lens_fit import measure_lens_maps
+from wavefront_cortex.cgi.lens_maps import locate_beam
 from wavefront_cortex.cgi.maps import BANDS, band_limit, remove_pointing, rms_by_band
 from wavefront_cortex.cgi.propagation import pixel_response
-from wavefront_cortex.cgi.solver import predict_exposure
+from wavefront_cortex.cgi.solver import FieldFit, predict_exposure
 
 # Five samples that each carry a fifth of the light through band 1B. The retrieval uses three.
 WAVELENGTHS_M = (567.090e-9, 571.052e-9, 574.466e-9, 578.018e-9, 581.828e-9)
@@ -44,6 +51,13 @@ PUPIL_RADIUS_SAMPLES = 154.5
 
 REFERENCE = "cgi_0116101005001001001.fits"
 """Observation that sets the flux of the simulated images."""
+
+IMAGING_LENS = "roman_phasec_LENS_phase_error_V1.0.fits"
+"""Errors of the lens that makes in-focus images.
+
+JPL's model returns the pupil field after this lens. The images for phase retrieval do not pass
+it, so its errors must not count as part of the true wavefront.
+"""
 
 FITTED_EXPOSURES = (0, 1)
 TO_NM = MEAN_WAVELENGTH_M / (2 * np.pi) * 1e9
@@ -66,8 +80,7 @@ def simulate(path: Path, lens_errors: bool) -> None:
             if item.name != "maps":
                 (data / item.name).symlink_to(item)
         for item in (source / "maps").iterdir():
-            is_lens = "LENS" in item.name
-            if is_lens and not lens_errors:
+            if item.name == IMAGING_LENS or ("LENS" in item.name and not lens_errors):
                 with fits.open(item) as hdu:
                     hdu[0].data *= 0
                     hdu.writeto(data / "maps" / item.name)
@@ -133,8 +146,11 @@ def true_field(path: Path, radii: np.ndarray) -> np.ndarray:
     )
 
 
-def load(directory: Path, lens_errors: bool):
-    """Return simulated images, one more exposure, their network, and the true field."""
+def load(directory: Path, lens_errors: bool, fit_maps: bool = False):
+    """Return simulated images, one more exposure, their network, and the true field.
+
+    Lens maps take several minutes to fit, so they are saved and reused.
+    """
     label = "measured" if lens_errors else "ideal"
     path = directory / f"simulated_{label}_lenses.fits"
     if not path.exists():
@@ -151,6 +167,13 @@ def load(directory: Path, lens_errors: bool):
     scale = aperture.radius_px / nominal_px
     calibration = replace(calibration, beam_diameter_percent=100 * (scale - 1))
     network = CgiNetwork(aperture, images, calibration)
+    if fit_maps:
+        maps_path = directory / f"simulated_{label}_lens_maps.fits"
+        if not maps_path.exists():
+            fit = FieldFit(images[1:], network, retrieve(images[1:], network).field)
+            beam = locate_beam(images, aperture, detector_shift_m=0.0)
+            measure_lens_maps([fit], beam).write(maps_path)
+        network = network.with_lens_maps(LensMaps.read(maps_path))
     return images, left_out, network, true_field(path, aperture.radii * scale)
 
 
@@ -171,9 +194,12 @@ def main() -> None:
         action="store_true",
         help="include the surface errors of the lenses that JPL measured on the ground",
     )
+    parser.add_argument(
+        "--fit-maps", action="store_true", help="measure and correct the aberrations"
+    )
     args = parser.parse_args()
 
-    images, left_out, network, truth = load(args.directory, args.lens_errors)
+    images, left_out, network, truth = load(args.directory, args.lens_errors, args.fit_maps)
     result = retrieve(images, network)
     predicted = predict_exposure(left_out, network, result.field)
 
@@ -204,6 +230,7 @@ def main() -> None:
         table.meta[f"error_{high}"] = round(float(value), 3)
     table.meta["error_total"] = round(float(error[region].std()), 3)
     label = "measured" if args.lens_errors else "ideal"
+    label += "_maps" if args.fit_maps else ""
     table.write(f"simulation_{label}.ecsv", overwrite=True)
     table.pprint()
     print("chi2 {chi2}, left out {chi2_left_out}".format(**table.meta))

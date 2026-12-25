@@ -14,7 +14,8 @@ from astropy.table import Table
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import NullFormatter
 
-from wavefront_cortex.cgi import CgiNetwork, read_field, read_state
+from wavefront_cortex.cgi import CgiNetwork, LensMaps, read_field, read_state
+from wavefront_cortex.cgi.instrument import DEFOCUS_LENSES
 from wavefront_cortex.cgi.linear import fit_flux
 from wavefront_cortex.cgi.maps import band_limit, remove_pointing
 
@@ -50,7 +51,7 @@ def draw_retrieval(directory: Path, fields: Path) -> None:
     """Draw the images, their residuals, and the retrieved field of one held-out visit."""
     field, aperture, header = read_field(fields / f"cgi_{VISIT}_{STATE}.fits")
     images = read_state(directory / f"cgi_{VISIT}.fits", STATE, FITTED_EXPOSURES)
-    network = CgiNetwork(aperture, images[0])
+    network = CgiNetwork(aperture, images)
 
     figure = plt.figure(figsize=(7.1, 4.3), layout="constrained")
     top, bottom = figure.subfigures(2, 1, height_ratios=(1.62, 1))
@@ -108,6 +109,36 @@ def draw_retrieval(directory: Path, fields: Path) -> None:
     figure.savefig("retrieval.pdf", dpi=220)
 
 
+def map_lenses(axis: np.ndarray) -> np.ndarray:
+    """Return the map of each lens relative to their mean, without tilt across the beam.
+
+    What all lenses share cannot be told from an error of the telescope.
+    """
+    rows, columns = np.meshgrid(axis, axis, indexing="ij")
+    inside = np.hypot(rows, columns) < 1
+    paths = np.array([LensMaps.measured().path_nm(x, rows, columns) for x in DEFOCUS_LENSES])
+    paths -= paths.mean(axis=0)
+    plane = np.stack([np.ones_like(rows), rows, columns], axis=-1)
+    for path in paths:
+        path -= plane @ np.linalg.lstsq(plane[inside], path[inside], rcond=None)[0]
+    return np.where(inside, paths, np.nan)
+
+
+def draw_lens_maps() -> None:
+    """Draw how the aberration of each defocus lens differs from their mean."""
+    maps = map_lenses(np.linspace(-1, 1, 301))
+    figure, axes = plt.subplots(1, 4, figsize=(3.4, 1.02), layout="constrained")
+    for axis, lens, values in zip(axes, DEFOCUS_LENSES, maps, strict=True):
+        shown = axis.imshow(values, cmap=SIGNED, vmin=-10, vmax=10, origin="lower")
+        axis.set_title(lens.capitalize().replace("Defocus", "Defocus "), fontsize=7)
+        axis.set(xticks=[], yticks=[])
+        axis.spines[:].set_visible(False)
+    bar = figure.colorbar(shown, ax=axes, ticks=(-10, 0, 10), shrink=0.75, aspect=8, pad=0.02)
+    bar.outline.set_visible(False)
+    bar.set_label("nm", fontsize=7)
+    figure.savefig("lenses.pdf", dpi=220)
+
+
 def draw_accuracy(scales: Table, simulations: dict[str, Table], contrast: Table) -> None:
     """Draw the errors by spatial scale, and the contrast by separation."""
     figure, (left, right) = plt.subplots(
@@ -117,7 +148,7 @@ def draw_accuracy(scales: Table, simulations: dict[str, Table], contrast: Table)
     middle = np.sqrt(np.maximum(scales["low"], 1.5) * scales["high"])
     for values, label, color in (
         (scales["wavefront"], "wavefront", INK),
-        (simulations["measured"]["error"], "simulated error, real lenses", GREEN),
+        (simulations["measured_maps"]["error"], "simulated error, real lenses", GREEN),
         (simulations["ideal"]["error"], "simulated error, ideal lenses", BLUE),
         (scales["repeat"], "difference between visits", ORANGE),
     ):
@@ -183,7 +214,8 @@ def main() -> None:
     parser.add_argument("--fields", type=Path, default=Path("data/fields"))
     args = parser.parse_args()
     draw_retrieval(args.directory, args.fields)
-    simulations = {x: Table.read(f"simulation_{x}.ecsv") for x in ("ideal", "measured")}
+    draw_lens_maps()
+    simulations = {x: Table.read(f"simulation_{x}.ecsv") for x in ("ideal", "measured_maps")}
     draw_accuracy(Table.read("scales.ecsv"), simulations, Table.read("contrast.ecsv"))
 
 

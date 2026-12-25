@@ -42,7 +42,7 @@ class CgiCalibration:
         value for the date of the images, in `wavefront_cortex.cgi.readout`.
     lens_maps : LensMaps, optional
         Aberrations of the individual defocus lenses. The default is the maps from flight data.
-        ``None`` is for perfect lenses, which make a retrieval two to three times faster.
+        ``None`` is for perfect lenses, which make a retrieval twice as fast.
     """
 
     detector_shift_mm: float = -2.0
